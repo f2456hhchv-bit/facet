@@ -14,7 +14,7 @@ export interface DeathInfo { wave: number; best: boolean; coins: number; kills: 
 /** All rules outside a run. Knows nothing about the screen. */
 export class Game {
   mode: Mode = 'home'; sim: Sim | null = null; away: Away | null = null; awayRes: AwayResult | null = null; death: DeathInfo | null = null; paused = false;
-  toast: (t: string, kind?: string) => void = () => {}; saveOk = true; private banked = 0; private bestAtStart = 0; private acc = 0;
+  toast: (t: string, kind?: string) => void = () => {}; saveOk = true; private banked = 0; bestAtStart = 0; private acc = 0;
   constructor(public save: Save, private st: Pick<Storage, 'getItem' | 'setItem'>, private now: () => number = Date.now) {}
   /** Sum of the best wave in every tier. Unlocks nearly everything. */
   get total() { return this.save.best.reduce((a, b) => a + b, 0); }
