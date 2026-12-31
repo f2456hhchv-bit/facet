@@ -15,6 +15,7 @@ export const ENEMIES: EnemyDef[] = [
   e('anchor', 'Anchor', 'Cannot be pushed, pulled or slowed.', 6, 2.4, 3.6, 2.2, 4, 4, 52, 0.8),
   e('gilded', 'Gilded', 'Rare. Worth ten times the coins if you catch it before it leaves.', 2.5, 0, 9, 1.6, 5, 10, 6, 0.35),
   e('mote', 'Mote', 'A fragment of a Cluster.', 0.35, 0.4, 7, 0.9, 0.3, 0.3, 999, 0),
+  e('pod', 'Pod', 'Green Gallery only. Roots inside your range and heals everything near it. Kill it and it bursts, hurting them instead. You can tap one to aim at it.', 3, 0, 0, 2, 3, 3, 999, 0),
   e('monolith', 'Monolith', 'Four armour plates each soften the damage it takes.', 22, 5, 2.7, 4.2, 20, 20, 999, 0, { boss: true }),
   e('hive', 'Hive', 'Sheds Splinters as it walks.', 20, 4, 2.7, 4, 20, 20, 999, 0, { boss: true }),
   e('comet', 'Comet', 'Slow, then suddenly very fast.', 17, 6, 2.4, 3.6, 20, 20, 999, 0, { boss: true }),

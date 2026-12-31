@@ -49,3 +49,6 @@ dl{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin-top:8px}dt{co
 #wv{white-space:nowrap}#wv small{margin-left:7px;font-weight:600;font-size:14px;color:#ffd98a}
 #held{margin-top:18px}#held .pk{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #ffffff14;margin:0}#held .pk span{color:var(--dim);text-align:right}#held .trade b{color:#ffb38a}
 .wv{padding:0 8px 0 10px}#wi{white-space:nowrap}#held .trade{background:none}.home .head{margin-top:18px}.home .head h2{margin:0}.home .tiers{margin-top:8px}
+
+.rep{text-align:left;margin-top:14px;border-top:1px solid #ffffff1c;padding-top:12px}.rep h3{margin:10px 0 5px;font-size:16px}.rep h3:first-child{margin-top:0}.rep .hint{margin:6px 0 0;font-size:14px}.rb{display:grid;grid-template-columns:8.4em 1fr 2.8em;align-items:center;gap:8px;font-size:15px;line-height:1.5}.rb i{height:8px;background:#ffffff12;position:relative}.rb i:after{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--c)}.rb b{text-align:right}#adv p b{color:#ffe08a}
+#adv{min-height:94px;margin-top:14px}#adv p{margin:0}

@@ -1,4 +1,4 @@
-import type { Sim, Ev } from '../sim/sim';
+import { MURK, type Sim, Ev } from '../sim/sim';
 import { ULT } from '../data/ultimates'; import { TIERS } from '../data/tiers';
 import { big } from '../fmt';
 import { cv, glow, enemySprite, floor, rays, crystal, type Cv, type Look } from './art';
@@ -13,7 +13,8 @@ export class Renderer {
   sound: (k: string, v?: number) => void = () => {};
   constructor(private c: HTMLCanvasElement, public o: RenderOpts) { this.x = c.getContext('2d', { alpha: false })!; this.raysCv = rays(); this.resize(); new ResizeObserver(() => this.resize()).observe(c); }
   resize() { const b = this.c.getBoundingClientRect(); this.dpr = Math.min(this.o.battery ? 1 : 2, devicePixelRatio || 1) * this.q; this.w = Math.max(50, b.width); this.h = Math.max(50, b.height); this.c.width = Math.round(this.w * this.dpr); this.c.height = Math.round(this.h * this.dpr); const [v, x] = cv(256); const g = x.createRadialGradient(128, 128, 70, 128, 128, 182); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(3,1,8,.82)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); this.vig = v; }
-  reset() { this.bits = []; this.txt = []; this.rings = []; this.bolts = []; this.banner.l = 0; this.flash = 0; this.shake = 0; }
+  private seen = false;
+  reset() { this.seen = false; this.bits = []; this.txt = []; this.rings = []; this.bolts = []; this.banner.l = 0; this.flash = 0; this.shake = 0; }
   private map = { s: 1, x: 0, y: 0 }; private drama = 0; /** Where the buttons at the top end, in pixels. */ top = 0;
   /** Screen point to metres from the crystal. */
   toWorld(px: number, py: number) { const b = this.c.getBoundingClientRect(), m = this.map; return { x: (px - b.left - m.x) / m.s, y: (py - b.top - m.y) / m.s, rad: 34 / m.s }; }
@@ -55,6 +56,9 @@ export class Renderer {
       case 'sing': this.rings.push({ x: e.x, y: e.y, r: 3, to: 16, col: '#ffe08a', l: 0, m: .8, w: 1 }); this.pulse('#ffe08a', .3); this.bump(.5); this.sound('boss'); break;
       case 'eat': this.rings.push({ x: e.x, y: e.y, r: 26, to: 3, col: '#ff8a4c', l: 0, m: .6, w: .9 }); this.sound('boss'); break;
       case 'rage': this.shatter(e.x, e.y, '#ff5a5a', 24, 20, 1.2); this.text(e.x, e.y - 6, 'Enraged', '#ff7a7a', 1.3); this.bump(.6); break;
+      case 'tide': if (!this.seen) { this.seen = true; this.announce('The tide comes in', 'Drowned Nave', '#8fdcff'); } break;
+      case 'chip': this.shatter(e.x, e.y, '#ffbe4d', 2, 9, .6); break;
+      case 'uncoat': this.shatter(e.x, e.y, '#ffbe4d', 8, 15, 1); break;
       case 'defy': this.announce('Defied', 'Death', '#fff'); this.pulse('#ffffff', .7); this.bump(1); break;
       case 'wallbreak': this.shatter(0, 0, '#bfe9ff', 36, 26, 1.2); this.bump(.6); this.sound('bossdie'); break;
       case 'dead': this.shatter(0, 0, '#ffffff', 120, 34, 2); this.bump(1.6); this.pulse('#ffffff', .9); this.sound('dead'); break;
@@ -97,6 +101,8 @@ export class Renderer {
     for (const q of sim.mines) { x.save(); x.translate(q.x, q.y); x.rotate(q.x + t * .4); const r = q.big ? 1.5 : 1.05; x.fillStyle = '#7d3f96'; x.strokeStyle = '#f7c1ff'; x.lineWidth = 1.4 * px; x.beginPath(); for (let i = 0; i < 6; i++) x.lineTo(Math.cos(i * 1.047) * r, Math.sin(i * 1.047) * r); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#ffe9ff'; x.beginPath(); x.arc(0, 0, r * .3, 0, 7); x.fill(); x.restore(); }
     if (sim.on('eclipse')) { const { x: ex, y: ey } = sim.eclipse; x.save(); x.translate(ex, ey); x.globalCompositeOperation = 'lighter'; x.globalAlpha = .8; x.drawImage(glow('#8b5cf6'), -17, -17, 34, 34); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.fillStyle = '#030107'; x.beginPath(); x.arc(0, 0, 4.4, 0, 7); x.fill(); x.lineWidth = .55; for (let i = 0; i < 3; i++) { x.strokeStyle = ['#efe4ff', '#b794ff', '#7c4ddb'][i]; x.beginPath(); x.arc(0, 0, 4.8 + i * 1.7, t * (3 - i) + i, t * (3 - i) + i + 4.1); x.stroke(); } x.restore(); }
     if (sim.on('beam')) { x.globalCompositeOperation = 'lighter'; for (let k = 0; k < (sim.fuse('twins') ? 2 : 1); k++) { x.save(); x.rotate(sim.beamA + k * Math.PI); const L = s.range + 8; for (const [w, c] of [[4.4, 'rgba(255,90,160,.22)'], [2.2, 'rgba(255,158,196,.5)'], [.8, 'rgba(255,255,255,.95)']] as const) { x.fillStyle = c; x.beginPath(); x.moveTo(2, -w * .25); x.lineTo(L, -w / 2); x.lineTo(L, w / 2); x.lineTo(2, w * .25); x.fill(); } x.restore(); } x.globalCompositeOperation = 'source-over'; }
+    // Pods feed everything near the crystal through thin roots
+    for (const q of sim.enemies) if (q.def.id === 'pod' && !q.dead) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = .5; x.drawImage(glow('#7be05a'), q.x - 7, q.y - 7, 14, 14); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.strokeStyle = 'rgba(160,240,120,.38)'; x.lineWidth = 1.3 * px; let n = 0; for (const o of sim.enemies) { if (o.dead || o.def.id === 'pod' || o.hp >= o.max || Math.hypot(o.x, o.y) > s.range + 4) continue; if (n++ > 6) break; x.beginPath(); x.moveTo(q.x, q.y); x.quadraticCurveTo((q.x + o.x) / 2 + Math.sin(t * 2 + n) * 3, (q.y + o.y) / 2 + Math.cos(t * 2 + n) * 3, o.x, o.y); x.stroke(); } }
     // Enemies
     for (const e of sim.enemies) {
       const X = e.px + (e.x - e.px) * al, Y = e.py + (e.y - e.py) * al, d = Math.hypot(X, Y), sp = enemySprite(e.def.id, e.elite), r = e.def.r * (e.elite ? 1.3 : 1) * (e.boss ? 1.1 : 1.28) * Math.max(1, this.view / 46), z = r * sp.size, f = e.hp / e.max;
@@ -104,10 +110,14 @@ export class Renderer {
       if (e.ward) { x.strokeStyle = 'rgba(125,211,252,.75)'; x.lineWidth = 1.5 * px; x.beginPath(); x.arc(0, 0, r * 1.35, 0, 7); x.stroke(); }
       const a = Math.atan2(-Y, -X) + Math.sin(t * 1.5 + e.id) * .1; x.rotate(e.def.id === 'gilded' ? t * 2 : a); x.drawImage(sp.body[f > .66 ? 0 : f > .33 ? 1 : 2], -z / 2, -z / 2, z, z);
       x.globalCompositeOperation = 'lighter'; x.globalAlpha = Math.min(1, Math.max(.4, 1.4 - d / (s.range * 1.05)) + e.flash * .5); x.drawImage(sp.rim, -z / 2, -z / 2, z, z); if (e.flash > .3) { x.globalAlpha = e.flash * .5; x.drawImage(sp.body[0], -z / 2, -z / 2, z, z); }
+      if (e.coat > 0) { x.globalCompositeOperation = 'source-over'; x.globalAlpha = .5; x.fillStyle = '#f0a02c'; x.beginPath(); for (let i = 0; i < 7; i++) x.lineTo(Math.cos(i * .898) * r * 1.2, Math.sin(i * .898) * r * 1.2); x.closePath(); x.fill(); x.globalAlpha = 1; x.strokeStyle = '#ffdc8a'; x.lineWidth = 2 * px; const k = e.coat / (e.boss ? 40 : 4); x.beginPath(); x.arc(0, 0, r * 1.38, 0, 6.283 * k); x.stroke(); x.globalCompositeOperation = 'lighter'; }
       if (e.slowT > 0) { x.globalAlpha = .4; x.drawImage(glow('#8ef0e4'), -r * 1.4, -r * 1.4, r * 2.8, r * 2.8); }
       x.restore();
       if (e.boss && !e.mk) { x.fillStyle = 'rgba(6,3,14,.8)'; x.fillRect(X - 5, Y - r - 2.6, 10, 1.1); x.fillStyle = e.shield ? '#aef4ff' : '#ff6b6b'; x.fillRect(X - 5, Y - r - 2.6, 10 * Math.max(0, f), 1.1); if (e.def.id === 'monolith') { x.strokeStyle = '#d9ccff'; x.lineWidth = .55; for (let i = 0; i < Math.ceil(f * 4); i++) { x.beginPath(); x.arc(X, Y, r * 1.28, i * 1.571 + t * .5, i * 1.571 + t * .5 + 1.25); x.stroke(); } } if (e.shield) { x.strokeStyle = '#c9f7ff'; x.lineWidth = .5; x.beginPath(); x.arc(X, Y, r * 1.35, 0, 7); x.stroke(); } }
     }
+    // High water: dark past the line where shots lose their force
+    if (sim.tide > .01) { const R = MURK * (3 - 2 * sim.tide), far = this.view * 3; x.fillStyle = `rgba(16,84,128,${.46 * sim.tide})`; x.beginPath(); x.rect(-far, -far, far * 2, far * 2); x.arc(0, 0, R, 0, 6.2832, true); x.fill(); for (let k = 0; k < 4; k++) { const q = R + ((k * 9 - (this.o.motion ? t * 3 : 0)) % 36 + 36) % 36 * (k ? 1 : 0); x.strokeStyle = `rgba(150,226,255,${(k ? .2 : .75) * sim.tide})`; x.lineWidth = (k ? 1.4 : 2.4) * px; x.beginPath(); for (let i = 0; i <= 60; i++) { const a = i * .10472, w = q + Math.sin(a * 9 + t * 2 + k) * .45; x.lineTo(Math.cos(a) * w, Math.sin(a) * w); } x.stroke(); } }
+    for (let i = 0; i < sim.gum; i++) { const a = i * 1.257 + .5; x.fillStyle = 'rgba(240,160,44,.75)'; x.strokeStyle = '#ffdc8a'; x.lineWidth = 1.4 * px; x.beginPath(); x.arc(Math.cos(a) * 3.6, Math.sin(a) * 3.6, 1.3, 0, 7); x.fill(); x.stroke(); }
     if (sim.focus && !sim.focus.dead) { const e = sim.focus, R = e.def.r * 1.9; x.strokeStyle = '#ffe08a'; x.lineWidth = 2.4 * px; for (let i = 0; i < 4; i++) { const a = i * 1.571 + t * .8; x.beginPath(); x.arc(e.x, e.y, R, a, a + .8); x.stroke(); } }
     for (const e of sim.enemies) if (e.stun > 0) { x.strokeStyle = 'rgba(255,224,138,.8)'; x.lineWidth = 2 * px; x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * .628 + t * 3, q = e.def.r * (i % 2 ? 1.35 : 1.65); x.lineTo(e.x + Math.cos(a) * q, e.y + Math.sin(a) * q); } x.closePath(); x.stroke(); }
     // Things to tap: a bright gem with a ring that runs down

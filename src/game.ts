@@ -1,6 +1,7 @@
 import { Sim, newRun, estimateWave, type RunState } from './sim/sim';
 import { Away, AWAY_MIN, type AwayResult } from './sim/away';
 import { MASTERY, MASTERY_MAX } from './data/mastery'; import { STAR, starCost, caratsFor, RECUT_FROM, ROAD, roadCores } from './data/stars';
+import { Tryout } from './sim/report';
 import { coinCost, masteryCost, computeStats, type Loadout } from './sim/stats';
 import { nextBuy } from './sim/autopilot';
 import { UPG, UPGRADES } from './data/upgrades'; import { CARD, CARDS, CARD_MAX, CARD_SLOTS, cardCost } from './data/cards'; import { LAB, LAB_SLOTS, labCost, labSecs } from './data/labs';
@@ -9,7 +10,7 @@ import { TIERS, TIER_UNLOCK } from './data/tiers';
 import { store, type Save } from './save';
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 export type Mode = 'home' | 'run' | 'away' | 'return' | 'dead';
-export interface DeathInfo { wave: number; best: boolean; coins: number; kills: number; time: number; lastStand: boolean; tier: number; prev: number; trial: { goals: number[]; before: number; got: number } | null }
+export interface DeathInfo { quit: boolean; took: Record<string, number>; dealt: Record<string, number>; killer: string; boss: { name: string; left: number } | null; wave: number; best: boolean; coins: number; kills: number; time: number; lastStand: boolean; tier: number; prev: number; trial: { goals: number[]; before: number; got: number } | null }
 
 /** All rules outside a run. Knows nothing about the screen. */
 export class Game {
@@ -89,6 +90,7 @@ export class Game {
     return s.trial.got - was;
   }
   private attach(run: RunState) {
+    this.snaps = [clone(run)]; this.tryout = null;
     const sim = new Sim(run, this.save.auto); this.sim = sim; this.banked = run.coins; this.mode = 'run';
     sim.onWave = () => this.checkpoint(); sim.onBoss = w => this.bossDown(w);
     this.save.speed = Math.min(this.save.speed, sim.s.speed);
@@ -101,13 +103,15 @@ export class Game {
     else if ((s.frags += Math.random() < (this.sim?.s.seam ?? 0) ? 2 : 1) >= 10) { s.frags -= 10; s.cores++; this.toast('+1 core from ten boss fragments', 'core'); }
   }
   /** Runs at the start of each wave: bank coins, record the best, save. */
+  /** The last few wave starts, so the end of a run can be replayed. */
+  private snaps: RunState[] = []; tryout: Tryout | null = null;
   private checkpoint() {
     const sim = this.sim!, r = sim.run, s = this.save, before = this.total;
     this.earn(r.coins - this.banked); this.banked = r.coins;
     this.bankXp(r); if (r.trial) { this.payTrial(r); s.run = clone(r); this.persist(); return; }
     s.since[r.tier] = Math.max(s.since[r.tier], r.wave);
     if (r.wave > s.best[r.tier]) { s.best[r.tier] = r.wave; this.announce(before, this.total); r.total = Math.max(r.total, this.total); }
-    s.run = clone(r); this.persist();
+    s.run = clone(r); this.snaps.push(s.run); if (this.snaps.length > 4) this.snaps.shift(); this.persist();
   }
   private announce(a: number, b: number) {
     const hit = (x: number) => x > a && x <= b; const names = [...UPGRADES.filter(u => hit(u.at)).map(u => u.name), ...CARDS.filter(c => hit(c.at)).map(c => `${c.name} card`)];
@@ -130,10 +134,11 @@ export class Game {
   private finish() {
     const r = this.sim!.run, s = this.save; this.bankXp(r); this.earn(r.coins - this.banked); this.banked = r.coins; s.stats.kills += r.kills; s.stats.time += r.time; s.run = null;
     if (r.trial) this.payTrial(r);
-    this.death = { trial: r.trial ? { goals: r.trial.goals, before: 0, got: s.trial.day === r.trial.day ? s.trial.got : 0 } : null, wave: r.wave, best: !r.trial && r.wave > this.bestAtStart, coins: r.coins, kills: r.kills, time: r.time, lastStand: r.lastStand, tier: r.tier, prev: this.bestAtStart }; this.mode = 'dead'; this.persist();
+    this.death = { trial: r.trial ? { goals: r.trial.goals, before: 0, got: s.trial.day === r.trial.day ? s.trial.got : 0 } : null, wave: r.wave, best: !r.trial && r.wave > this.bestAtStart, coins: r.coins, kills: r.kills, time: r.time, lastStand: r.lastStand, tier: r.tier, quit: r.hp > 0, took: r.took, dealt: r.dealt, killer: this.sim!.killer, boss: this.sim!.enemies.filter(e => e.boss && !e.dead).map(e => ({ name: e.def.name, left: e.hp / e.max }))[0] ?? null, prev: this.bestAtStart }; this.mode = 'dead'; this.persist();
+    this.tryout = !r.trial && r.hp <= 0 && this.snaps.length ? new Tryout(this.snaps[0], s.auto, this.total, s.coins, s.stars.cheap) : null;
   }
   endRun() { if (this.sim && this.mode === 'run') { this.sim.dead = true; this.finish(); } }
-  toHome() { this.mode = 'home'; this.sim = null; this.death = null; }
+  toHome() { this.mode = 'home'; this.sim = null; this.death = null; this.tryout = null; }
 
   // --- Closing and coming back -------------------------------------------------
   leave() { this.persist(); }

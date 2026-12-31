@@ -26,4 +26,4 @@ export function nextBuy(a: Pick<AutoSettings, Tab>, total: number, ws: Levels, r
 }
 const NEED: Record<string, string> = { msT: 'msC', rfD: 'rfC', bT: 'bC', scM: 'scC', knF: 'knC', orbS: 'orbs', orbR: 'orbs', shkF: 'shkR', mineD: 'mineN', wallR: 'wallH', pkA: 'pkC' };
 /** Skip upgrades that do nothing until their partner has a few levels. */
-const dependsOn = (id: string, ws: Levels, run: Levels) => { const n = NEED[id]; return !!n && (ws[n] ?? 0) + (run[n] ?? 0) < Math.min(5, UPG[n].max * 0.1 + 1); };
+export const dependsOn = (id: string, ws: Levels, run: Levels) => { const n = NEED[id]; return !!n && (ws[n] ?? 0) + (run[n] ?? 0) < Math.min(5, UPG[n].max * 0.1 + 1); };

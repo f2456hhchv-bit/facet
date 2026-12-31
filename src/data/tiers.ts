@@ -1,9 +1,9 @@
 import type { TierDef } from './types';
 export const TIERS: TierDef[] = [
   { name: 'Undercroft', rule: 'The dark as it always was.', hp: 1, dmg: 1, coin: 1, hue: 262 },
-  { name: 'Drowned Nave', rule: 'Enemies move 10% faster.', hp: 6, dmg: 3, coin: 1.6, hue: 200, fx: { mul: { eSpd: .1 } } },
-  { name: 'Amber Vault', rule: 'Twice as many Slabs.', hp: 80, dmg: 11, coin: 2.4, hue: 28, bias: { slab: 2 } },
-  { name: 'Green Gallery', rule: 'Lenses and Menders gather in numbers.', hp: 3000, dmg: 60, coin: 3.6, hue: 158, bias: { lens: 2.5, mender: 2.5 } },
+  { name: 'Drowned Nave', rule: 'Every third wave, and with every boss, the tide comes in. Shots lose most of their force past 15 metres, but thorns hit twice as hard. Enemies are 10% faster.', twist: 'tide', twistName: 'The tide', hp: 6, dmg: 3, coin: 1.6, hue: 200, fx: { mul: { eSpd: .1 } } },
+  { name: 'Amber Vault', rule: 'Slabs, bosses and some others wear an amber coat that swallows whole shots, however hard they hit. Coated enemies that reach you slow your attacks. Slabs are twice as common.', twist: 'amber', twistName: 'Amber coats', hp: 80, dmg: 11, coin: 2.4, hue: 28, bias: { slab: 2 } },
+  { name: 'Green Gallery', rule: 'Pods take root inside your range and heal the enemies around them. Kill one and it bursts, hurting them instead. Lenses and Menders are common.', twist: 'pods', twistName: 'Pods', hp: 3000, dmg: 60, coin: 3.6, hue: 158, bias: { lens: 2.5, mender: 2.5 } },
   { name: 'Red Chapel', rule: 'Bosses arrive every eight waves.', hp: 3e5, dmg: 500, coin: 5.5, hue: 352, bossEvery: 8 },
   { name: 'Pale Observatory', rule: 'One enemy in twenty is an elite.', hp: 1e8, dmg: 8000, coin: 8, hue: 225, elite: .05 },
   { name: 'Violet Crypt', rule: 'Phantoms and Volatiles everywhere.', hp: 1e11, dmg: 2e5, coin: 12, hue: 290, bias: { phantom: 3, volatile: 3 } },

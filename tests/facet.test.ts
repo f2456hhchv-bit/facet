@@ -118,3 +118,23 @@ describe('landmark fights', () => {
   it('the King can be beaten with and without tapping', () => { expect(fight(1000, () => {}, 30000).seen).toEqual([1000]); expect(fight(1000, s => { for (const c of [...s.cracks]) s.tap(c.x, c.y, 2); }, 30000).seen).toEqual([1000]); });
   it('empty taps do nothing, and tapping plays at normal speed', () => { const g = new Game(freshSave(), mem()); g.save.speed = 3; g.start(false); expect(g.tap(500, 500, 1)).toBe(''); const s = g.sim!; const t0 = s.run.time; g.tick(0.1); expect(s.run.time - t0).toBeGreaterThan(0.2); s.cracks.push({ kind: 'seal', boss: { def: { id: 'cantor' } } as any, x: 0, y: 0, t: 9, max: 9 }); const t1 = s.run.time; g.tick(0.1); expect(s.run.time - t1).toBeLessThan(0.18); });
 });
+import { Tryout, shares } from '../src/sim/report'; import { SOURCE, sourceName } from '../src/data/sources'; import { TIERS as PLACES } from '../src/data/tiers';
+describe('places and the end-of-run report', () => {
+  const at = (t: number, w: number, a = auto()) => { const s = new Sim(newRun(t, strong(), 500, 5, w), a, true); s.run.hp = s.s.hp = 1e30; return s; };
+  it('the tide comes in on third and boss waves only, and never in tier 1', () => { const s = at(1, 33); expect([31, 32, 33, 40, 50].map(w => s.isTide(w))).toEqual([false, false, true, true, false]); for (let i = 0; i < 120; i++) s.step(); expect(s.tide).toBe(1); expect(at(0, 33).isTide(33)).toBe(false); });
+  it('amber swallows shots by count and other hits crack it', () => { const s = at(2, 20, { ...auto(), ult: 'off' }); s.enemies.length = 0; s.spawn(ENEMIES.find(e => e.id === 'slab')!, false, [30, 0]); const e = s.enemies[0], h = (u: boolean, c = 0) => (s as any).hurt(e, 1e-9, '#fff', u, c); expect(e.coat).toBe(4); h(false); expect(e.coat).toBe(3); expect(e.hp).toBe(e.max); h(false, 1); expect(e.coat).toBe(1); h(true); expect(e.coat).toBe(0); });
+  it('pods heal enemies, burst when killed, and only grow in the Green Gallery', () => {
+    const s = at(3, 20, { ...auto(), ult: 'off' }), pod = ENEMIES.find(e => e.id === 'pod')!, slab = ENEMIES.find(e => e.id === 'slab')!; s.enemies.length = 0; s.spawn(pod, false, [20, 0]); s.spawn(slab, false, [24, 0]); const [p, q] = s.enemies; q.hp = q.max * .5; p.tick = 2; s.step(); expect(q.hp).toBeGreaterThan(q.max * .5);
+    const was = q.hp; (s as any).kill(p, '#fff'); expect(q.hp).toBeLessThan(was); const o = at(0, 20); for (let i = 0; i < 200; i++) o.step(); expect(o.enemies.some(e => e.def.id === 'pod')).toBe(false);
+  });
+  it('trials have no place hazards', () => { const r = newRun(1, strong(), 500, 5, 33); r.trial = { ref: 20, goals: [1, 2, 3], day: 1 }; expect(new Sim(r, auto(), true).twist).toBeUndefined(); expect(PLACES.filter(t => t.twist).length).toBe(3); });
+  it('records who hit you and what hit them, and survives saving', () => {
+    const l = lo(), s = new Sim(newRun(0, l, 0, 3), auto(), true); while (!s.dead) s.step(); expect(shares(s.run.took).length).toBeGreaterThan(0); expect(shares(s.run.dealt)[0].id).toBe('shot'); expect(s.killer).not.toBe('');
+    const v = freshSave(); v.run = { ...s.run, hp: 1, dealt: { shot: 5, bad: NaN as any, '<b>': 3 } }; expect(sanitise(JSON.parse(JSON.stringify(v))).run!.dealt).toEqual({ shot: 5 }); const old: any = JSON.parse(JSON.stringify(v)); delete old.run.dealt; delete old.run.took; expect(sanitise(old).run!.took).toEqual({});
+    expect(shares({})).toEqual([]); for (const id of Object.values(SOURCE)) expect(sourceName(id)).not.toBe('Other');
+  });
+  it('advice never changes the run, names something affordable, and copes with no coins', () => {
+    const l = lo(); for (const k of ['dmg', 'hp', 'aspd']) l.ws[k as never] = 12 as never; const s = new Sim(newRun(0, l, 60, 3), auto(), true), sn: any[] = []; s.onWave = () => sn.push(JSON.parse(JSON.stringify(s.run))); while (!s.dead) s.step(); const snap = sn[Math.max(0, sn.length - 4)], was = JSON.stringify(snap);
+    const t = new Tryout(snap, auto(), 60, 4000, 0, 1e9); while (!t.work(20)); expect(JSON.stringify(snap)).toBe(was); expect(t.advice).not.toBeNull(); if (t.advice!.id) expect(t.advice!.levels).toBeGreaterThan(0); expect(t.progress).toBe(1); expect(new Tryout(snap, auto(), 60, 0).done).toBe(true);
+  });
+});

@@ -1,4 +1,4 @@
-# FACET v0.07.1
+# FACET v0.08
 An idle tower defence game. Free, offline, no accounts, no purchases.
 
 - `npm install`, then `npm run dev` to play locally

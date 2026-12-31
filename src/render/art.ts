@@ -22,6 +22,7 @@ const SHAPES: Record<string, { p: P; core: [number, number]; hue: number; mark?:
   anchor: { p: [[.9, .9], [-.9, .9], [-.6, 0], [-.9, -.9], [.9, -.9], [.6, 0]], core: [0, 0], hue: 245 },
   gilded: { p: ngon(6, [1, .86]), core: [.15, .1], hue: 42, mark: 'gold' },
   mote: { p: [[1, 0], [-.6, .75], [-.6, -.75]], core: [-.05, 0], hue: 285 },
+  pod: { p: ngon(10, [1.1, .72]), core: [0, 0], hue: 105, mark: 'cells' },
   monolith: { p: [[1, .45], [.45, 1], [-.6, 1], [-1.05, .5], [-1.05, -.5], [-.6, -1], [.45, -1], [1, -.45]], core: [.1, 0], hue: 255, mark: 'eye' },
   hive: { p: ngon(12, [1.05, .78]), core: [0, 0], hue: 325, mark: 'cells' },
   comet: { p: [[1.3, 0], [.4, .62], [-.6, .75], [-1.3, .3], [-.8, 0], [-1.3, -.3], [-.6, -.75], [.4, -.62]], core: [.3, 0], hue: 205, mark: 'ember' },
@@ -51,7 +52,7 @@ export function enemySprite(id: string, elite: boolean): Sprite {
     if (s.mark === 'ember') { disc(.4, '#ff6b3a66'); disc(.24, '#ffb07a'); disc(.1, '#fff4e4'); }
     if (s.mark === 'void') { disc(.5, '#020104'); x.strokeStyle = '#d9a8ff'; x.lineWidth = 3; x.stroke(); disc(.12, '#d9a8ff'); }
     if (s.mark === 'ring') { x.strokeStyle = `hsl(${hue} 80% 74%)`; x.lineWidth = boss ? 4 : 2.4; x.beginPath(); x.arc(C[0], C[1], R * .42, 0, 7); x.stroke(); }
-    if (s.mark === 'cells') for (let i = 0; i < 7; i++) { const a = i * 1.047, q = i ? R * .46 : 0; x.fillStyle = '#ff8fc088'; x.beginPath(); ngon(6, R * .17).forEach((p, j) => (j ? x.lineTo(p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q) : x.moveTo(p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q))); x.fill(); }
+    if (s.mark === 'cells') for (let i = 0; i < 7; i++) { const a = i * 1.047, q = i ? R * .46 : 0; x.fillStyle = id === 'pod' ? '#d6ff8f99' : '#ff8fc088'; x.beginPath(); ngon(6, R * .17).forEach((p, j) => (j ? x.lineTo(p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q) : x.moveTo(p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q))); x.fill(); }
     if (crack) { x.save(); x.beginPath(); s.p.forEach((p, i) => (i ? x.lineTo(p[0] * R, p[1] * R) : x.moveTo(p[0] * R, p[1] * R))); x.clip(); x.strokeStyle = '#f3ecff'; x.lineWidth = boss ? 2.6 : 1.7; for (let i = 0; i < crack * 3; i++) { let a = r() * 6.28, px = C[0], py = C[1]; x.beginPath(); x.moveTo(px, py); for (let j = 0; j < 4; j++) { a += r() * 1.2 - .6; px += Math.cos(a) * R * .3; py += Math.sin(a) * R * .3; x.lineTo(px, py); } x.globalAlpha = .75; x.stroke(); } x.restore(); }
   };
   for (let c = 0; c < 3; c++) { const [q, x] = cv(S); paint(x, c); body.push(q); }

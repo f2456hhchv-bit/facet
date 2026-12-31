@@ -59,13 +59,14 @@ export function sanitise(raw: any): Save {
     run: cleanRun(s.run), savedAt: num(s.savedAt), ms: levels(s.ms, msMax), stars: levels(s.stars, starMax), carats: Math.floor(num(s.carats)), recuts: Math.floor(num(s.recuts)), since: TIERS.map((_, i) => Math.floor(num(s.since?.[i], 0, 0, 1e5))), earned: num(s.earned), road: lists(s.road), stats: { runs: num(st.runs), kills: num(st.kills), time: num(st.time), away: num(st.away) }, seed: num(s.seed, d.seed),
   };
 }
+const tally = (o: any): Levels => Object.fromEntries(Object.entries(obj(o)).filter(([k, v]) => /^[a-z]{1,12}$/.test(k) && Number.isFinite(v) && (v as number) > 0)) as Levels;
 function cleanRun(r: any): RunState | null {
   if (!r || typeof r !== 'object' || !TIERS[r.tier] || !(num(r.wave) >= 1) || !(num(r.hp) > 0)) return null;
   const lo = obj(r.lo), cds: Levels = {}; for (const [k, v] of Object.entries(obj(r.cds))) if (ULT[k]) cds[k] = num(v);
   return {
     tier: r.tier, wave: Math.floor(r.wave), eff: Math.floor(num(r.eff, r.wave, 1)), cash: num(r.cash), coins: num(r.coins), levels: levels(r.levels, upMax), perks: levels(r.perks, k => PERK[k]?.max), nextPerk: num(r.nextPerk, r.wave + 8), hp: num(r.hp), cds, rng: num(r.rng) >>> 0,
     lo: { ws: levels(lo.ws, upMax), cards: levels(lo.cards, cardMax), labs: levels(lo.labs, labMax), ult: ults(lo.ult), asp: Object.fromEntries(Object.entries(obj(lo.asp)).filter(([k, v]) => ULT[k] && Array.isArray(v)).map(([k, v]) => [k, [!!(v as any)[0], !!(v as any)[1]] as [boolean, boolean]])), ms: levels(lo.ms, msMax), stars: levels(lo.stars, starMax), rel: levels(lo.rel, relMax), tr: Array.isArray(lo.tr) ? lo.tr.filter((k: any) => RULE[k]) : [] }, total: num(r.total), time: num(r.time), kills: num(r.kills), startWave: num(r.startWave, 1), skipCoins: num(r.skipCoins), skipAt: num(r.skipAt), bosses: [], lastStand: !!r.lastStand,
-    choices: Array.isArray(r.choices) ? r.choices.filter((c: any) => PERK[c]) : [], wall: num(r.wall), streak: num(r.streak), safe: num(r.safe), over: levels(r.over, k => (ULT[k] ? 100 : undefined)), ux: {}, known: Array.isArray(r.known) ? r.known.filter((n: any) => Number.isFinite(n)) : [], phoenix: !!r.phoenix,
+    choices: Array.isArray(r.choices) ? r.choices.filter((c: any) => PERK[c]) : [], wall: num(r.wall), streak: num(r.streak), safe: num(r.safe), over: levels(r.over, k => (ULT[k] ? 100 : undefined)), ux: {}, known: Array.isArray(r.known) ? r.known.filter((n: any) => Number.isFinite(n)) : [], phoenix: !!r.phoenix, dealt: tally(r.dealt), took: tally(r.took),
     trial: r.trial && Array.isArray(r.trial.goals) && r.trial.goals.length === 3 ? { ref: num(r.trial.ref, 20, 1), day: num(r.trial.day), goals: r.trial.goals.map((g: any) => num(g, 10, 1)) } : null,
   };
 }

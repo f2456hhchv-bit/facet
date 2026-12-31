@@ -15,7 +15,7 @@ game.comeBack(); if (note) game.toast(note); game.persist(); if (!game.saveOk) g
 let last = performance.now(), uiT = 0, hidden = false;
 const loop = (now: number) => {
   requestAnimationFrame(loop); if (hidden) return; const el = now - last; if (game.save.settings.battery && el < 31) return; last = now; const dt = Math.min(0.1, el / 1000);
-  if (game.mode === 'away') game.workAway(14);
+  if (game.mode === 'away') game.workAway(14); if (game.mode === 'dead' && game.tryout && !game.tryout.done) game.tryout.work(8);
   const al = ui.blocking ? 1 : game.tick(dt), s = game.save;
   const lv = (id: string) => s.ws[id] ?? 0, k = (id: string) => Math.min(1, Math.log1p(lv(id)) / Math.log1p(160));
   renderer.frame(dt, game.mode === 'run' || game.mode === 'dead' ? game.sim : null, al, { look: { dmg: k('dmg'), hp: k('hp'), crit: Math.min(1, lv('critC') / 50), thorn: Math.min(1, lv('thorns') / 50), aspd: 0 }, hue: TIERS[s.tier].hue });
