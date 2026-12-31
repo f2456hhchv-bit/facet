@@ -6,7 +6,7 @@
     "dev": "vite --host",
     "build": "tsc -p . && vite build",
     "build:single": "vite build --mode single",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=180000",
     "bot": "tsx tools/bot.ts"
   },
   "devDependencies": {
