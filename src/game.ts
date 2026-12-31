@@ -1,10 +1,10 @@
-import { Sim, newRun, type RunState } from './sim/sim';
+import { Sim, newRun, estimateWave, type RunState } from './sim/sim';
 import { Away, AWAY_MIN, type AwayResult } from './sim/away';
 import { MASTERY, MASTERY_MAX } from './data/mastery'; import { STAR, starCost, caratsFor, RECUT_FROM, ROAD, roadCores } from './data/stars';
 import { coinCost, masteryCost, computeStats, type Loadout } from './sim/stats';
 import { nextBuy } from './sim/autopilot';
 import { UPG, UPGRADES } from './data/upgrades'; import { CARD, CARDS, CARD_MAX, CARD_SLOTS, cardCost } from './data/cards'; import { LAB, LAB_SLOTS, labCost, labSecs } from './data/labs';
-import { ULT, ultUnlockCost, ULT_SLOTS, ULT_MAX, ultXpFor, ultCap, breakCost, ASPECT_ONE, ASPECT_BOTH } from './data/ultimates'; import { RELIC, RELICS, RELIC_MAX, RELIC_SLOTS, isMark } from './data/relics'; import { TRIAL_FROM, TRIAL_WINS, dayOf, trialFor, trialGoals, trialCores } from './data/trials';
+import { ULT, ultUnlockCost, ULT_SLOTS, ULT_MAX, ultXpFor, ultCap, breakCost, ASPECT_ONE, ASPECT_BOTH } from './data/ultimates'; import { RELIC, RELICS, RELIC_MAX, RELIC_SLOTS, TRADE_FROM, isMark } from './data/relics'; import { TRIAL_FROM, TRIAL_WINS, dayOf, trialFor, trialGoals, trialCores } from './data/trials';
 import { TIERS, TIER_UNLOCK } from './data/tiers';
 import { store, type Save } from './save';
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -46,12 +46,30 @@ export class Game {
   // --- Relics ---------------------------------------------------------------------
   get relicSlots() { return RELIC_SLOTS.filter(x => this.total >= x).length; }
   get relics() { return this.save.relEq.slice(0, this.relicSlots); }
-  /** Three relics to choose from. Choosing one already owned raises its rank. */
-  private offerRelic() {
-    const s = this.save, o = RELICS.filter(x => (s.rel[x.id] ?? 0) < RELIC_MAX).map(x => x.id), out: string[] = [];
-    while (out.length < 3 && o.length) out.push(o.splice(Math.floor(Math.random() * o.length), 1)[0]); if (out.length) s.picks.push(out);
+  /** Three relics at random from a pool, avoiding the ones just shown while there are others left. */
+  private draw(pool: string[], shown: string[] = []) { const fresh = pool.filter(k => !shown.includes(k)), stale = pool.filter(k => shown.includes(k)), out: string[] = []; for (const o of [fresh, stale]) while (out.length < 3 && o.length) out.push(o.splice(Math.floor(Math.random() * o.length), 1)[0]); return out; }
+  private get rankable() { return RELICS.filter(x => (this.save.rel[x.id] ?? 0) < RELIC_MAX).map(x => x.id); }
+  private get unowned() { return RELICS.filter(x => !this.save.rel[x.id]).map(x => x.id); }
+  /** Choosing a relic already owned raises its rank. */
+  private offerRelic() { const out = this.draw(this.rankable); if (out.length) this.save.picks.push(out); }
+  /** What one wave near your best pays now. Prices built on this stay fair at any depth. */
+  get waveWorth() { const s = this.save, lo = this.loadout(); return Math.max(...TIERS.map((_, t) => (t && !this.tierOpen(t) ? 0 : estimateWave(Math.max(10, s.since[t]), computeStats(lo, {}, {}, t), 'coin', t)))); }
+  /** The first shuffle costs about three waves of coins. Each one after doubles until you choose. */
+  get shufflePrice() { return Math.ceil(this.waveWorth * 3 * Math.pow(2, this.save.shuffles)); }
+  shuffleRelics() {
+    const s = this.save, c = this.shufflePrice, t = s.trade; if (!this.shopOpen || s.coins < c || (!t && !s.picks.length)) return false;
+    const now = t ? t.opts : s.picks[0], pool = t ? this.unowned : this.rankable; if (pool.length <= now.length) return false;
+    s.coins -= c; s.shuffles++; if (t) t.opts = this.draw(pool, now); else s.picks[0] = this.draw(pool, now); this.persist(); return true;
   }
-  takeRelic(id: string) { const s = this.save; if (!this.shopOpen || !s.picks[0]?.includes(id)) return false; s.picks.shift(); s.rel[id] = Math.min(RELIC_MAX, (s.rel[id] ?? 0) + 1); if (s.rel[id] === 1 && this.relics.length < this.relicSlots) s.relEq = [...this.relics, id]; s.picks = s.picks.map(p => p.filter(k => (s.rel[k] ?? 0) < RELIC_MAX)).filter(p => p.length); this.persist(); return true; }
+  tradePrice(id: string) { return Math.ceil(this.waveWorth * 10 * (this.save.rel[id] ?? 1)); }
+  /** Offer three relics you do not own in place of one you do. Its rank carries over. */
+  startTrade(id: string) { const s = this.save, c = this.tradePrice(id); if (!this.shopOpen || this.total < TRADE_FROM || s.trade || s.picks.length || !s.rel[id] || !this.unowned.length || s.coins < c) return false; s.coins -= c; s.shuffles = 0; s.trade = { from: id, opts: this.draw(this.unowned) }; this.persist(); return true; }
+  /** Pass null to keep the old relic. */
+  endTrade(to: string | null) {
+    const s = this.save, t = s.trade; if (!this.shopOpen || !t || (to !== null && !t.opts.includes(to))) return false;
+    if (to) { s.rel[to] = s.rel[t.from]; delete s.rel[t.from]; s.relEq = s.relEq.map(k => (k === t.from ? to : k)); } s.trade = null; s.shuffles = 0; this.persist(); return true;
+  }
+  takeRelic(id: string) { const s = this.save; if (!this.shopOpen || !s.picks[0]?.includes(id)) return false; s.picks.shift(); s.shuffles = 0; s.rel[id] = Math.min(RELIC_MAX, (s.rel[id] ?? 0) + 1); if (s.rel[id] === 1 && this.relics.length < this.relicSlots) s.relEq = [...this.relics, id]; s.picks = s.picks.map(p => p.filter(k => (s.rel[k] ?? 0) < RELIC_MAX)).filter(p => p.length); this.persist(); return true; }
   equipRelic(id: string) { const s = this.save; if (!this.shopOpen || !s.rel[id]) return false; s.relEq = this.relics; const i = s.relEq.indexOf(id); if (i >= 0) s.relEq.splice(i, 1); else if (s.relEq.length < this.relicSlots) s.relEq.push(id); else return false; this.persist(); return true; }
 
   // --- The daily trial --------------------------------------------------------------

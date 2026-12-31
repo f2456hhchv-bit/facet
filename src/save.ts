@@ -1,24 +1,26 @@
 import { UPG } from './data/upgrades'; import { CARD, CARD_MAX } from './data/cards'; import { LAB } from './data/labs'; import { ULT, ULT_MAX, ultCap } from './data/ultimates'; import { TIERS } from './data/tiers'; import { PERK } from './data/perks';
 import { MASTERY, MASTERY_MAX } from './data/mastery'; import { RELIC, RELIC_MAX } from './data/relics'; import { RULE } from './data/trials'; import { STAR } from './data/stars';
 import { coinCost, type Levels } from './sim/stats'; import type { RunState } from './sim/sim'; import type { AutoSettings } from './sim/autopilot';
-export const SAVE_VERSION = 4, KEY = 'facet.save', BACKUP = 'facet.save.bak';
+export const SAVE_VERSION = 5, KEY = 'facet.save', BACKUP = 'facet.save.bak';
 export interface LabJob { id: string; start: number; end: number; repeat: boolean }
 export interface UltRank { lv: number; xp: number; br: number; as: 0 | 1 }
 export interface Settings { sound: boolean; haptics: boolean; numbers: boolean; motion: boolean; battery: boolean }
 export interface Save {
   v: number; coins: number; cores: number; frags: number; best: number[]; tier: number; ws: Levels; cards: Levels; equip: string[];
   ult: Record<string, [number, number, number]>; claimed: Record<string, number[]>; labs: Levels; jobs: LabJob[]; auto: AutoSettings; speed: number; settings: Settings;
-  run: RunState | null; savedAt: number; rel: Levels; relEq: string[]; picks: string[][]; marks: Record<string, number[]>; trial: { day: number; got: number; wins: number };
+  run: RunState | null; savedAt: number; rel: Levels; relEq: string[]; picks: string[][]; shuffles: number; trade: { from: string; opts: string[] } | null; marks: Record<string, number[]>; trial: { day: number; got: number; wins: number };
   uq: Record<string, UltRank>; ultEq: string[]; ms: Levels; stars: Levels; carats: number; recuts: number; since: number[]; earned: number; road: Record<string, number[]>;
   stats: { runs: number; kills: number; time: number; away: number }; seed: number;
 }
 export const freshSave = (): Save => ({
   v: SAVE_VERSION, coins: 0, cores: 0, frags: 0, best: TIERS.map(() => 0), tier: 0, ws: {}, cards: {}, equip: [], ult: {}, claimed: {}, labs: {}, jobs: [],
   auto: { on: false, atk: 5, def: 5, utl: 3, perks: false, ult: 'auto' }, speed: 1, settings: { sound: true, haptics: true, numbers: true, motion: true, battery: false },
-  run: null, savedAt: 0, rel: {}, relEq: [], picks: [], marks: {}, trial: { day: 0, got: 0, wins: 0 }, uq: {}, ultEq: [], ms: {}, stars: {}, carats: 0, recuts: 0, since: TIERS.map(() => 0), earned: 0, road: {}, stats: { runs: 0, kills: 0, time: 0, away: 0 }, seed: 1 + Math.floor(Math.random() * 1e9),
+  run: null, savedAt: 0, rel: {}, relEq: [], picks: [], shuffles: 0, trade: null, marks: {}, trial: { day: 0, got: 0, wins: 0 }, uq: {}, ultEq: [], ms: {}, stars: {}, carats: 0, recuts: 0, since: TIERS.map(() => 0), earned: 0, road: {}, stats: { runs: 0, kills: 0, time: 0, away: 0 }, seed: 1 + Math.floor(Math.random() * 1e9),
 });
 /** Add a step here whenever SAVE_VERSION goes up: MIGRATE[1] turns version 1 into version 2. */
 const MIGRATE: Record<number, (s: any) => any> = {
+  // v0.06: relic shuffles and trades.
+  4: s => ({ ...s, v: 5, shuffles: 0, trade: null }),
   // v0.04: relics, landmarks and trials start empty.
   3: s => ({ ...s, v: 4, rel: {}, relEq: [], picks: [], marks: {}, trial: { day: 0, got: 0, wins: 0 } }),
   // v0.03: ultimates level on their own. Track levels already bought become that ultimate's level.
@@ -46,7 +48,7 @@ export function sanitise(raw: any): Save {
   for (const k in ult) { const q = obj(obj(s.uq)[k]), br = Math.floor(num(q.br, 0, 0, 5)), lv = Math.floor(num(q.lv, 0, 0, ultCap(br))); uq[k] = { lv, xp: num(q.xp), br, as: q.as === 1 ? 1 : 0 }; if (ult[k][0] + ult[k][1] + ult[k][2] > lv) ult[k] = [0, 0, 0]; }
   const rel = levels(s.rel, relMax), tq = obj(s.trial);
   return {
-    rel, relEq: Array.isArray(s.relEq) ? [...new Set<string>(s.relEq)].filter(k => rel[k]) : [], picks: (Array.isArray(s.picks) ? s.picks : []).filter(Array.isArray).map((p: any[]) => p.filter(k => typeof k === 'string' && RELIC[k])).filter((p: any[]) => p.length), marks: lists(s.marks), trial: { day: num(tq.day), got: Math.floor(num(tq.got, 0, 0, 3)), wins: Math.floor(num(tq.wins)) },
+    rel, relEq: Array.isArray(s.relEq) ? [...new Set<string>(s.relEq)].filter(k => rel[k]) : [], picks: (Array.isArray(s.picks) ? s.picks : []).filter(Array.isArray).map((p: any[]) => p.filter(k => typeof k === 'string' && RELIC[k])).filter((p: any[]) => p.length), shuffles: Math.floor(num(s.shuffles, 0, 0, 40)), trade: s.trade && rel[s.trade.from] && Array.isArray(s.trade.opts) ? { from: s.trade.from, opts: s.trade.opts.filter((k: any) => typeof k === 'string' && RELIC[k] && !rel[k]) } : null, marks: lists(s.marks), trial: { day: num(tq.day), got: Math.floor(num(tq.got, 0, 0, 3)), wins: Math.floor(num(tq.wins)) },
     uq, ultEq: Array.isArray(s.ultEq) ? [...new Set<string>(s.ultEq)].filter(k => ult[k]) : [],
     v: SAVE_VERSION, coins: num(s.coins), cores: Math.floor(num(s.cores)), frags: Math.floor(num(s.frags)), best: TIERS.map((_, i) => Math.floor(num(s.best?.[i], 0, 0, 1e5))), tier: Math.floor(num(s.tier, 0, 0, TIERS.length - 1)),
     ws: levels(s.ws, upMax), cards, equip: Array.isArray(s.equip) ? [...new Set<string>(s.equip)].filter(c => cards[c]) : [], ult,

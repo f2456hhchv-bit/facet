@@ -178,7 +178,7 @@ export class Sim {
     if (id === 'wave') { this.after = false; this.ringR = TR; this.ringHit.clear(); }
     if (id === 'seekers') { this.seekQ = this.uv(id, 1); this.seekT = 0; }
     if (id === 'rain') { this.rainQ = this.uv(id, 1); this.rainT = 0; }
-    if (id === 'bloom') { const n = this.uv(id, 1), a0 = this.rnd() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + i * 2.4, r = 9 + 16 * Math.sqrt((i + 0.5) / n); this.mines.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, dmg: this.uv(id, 0) * this.power, life: 30, big: true }); } }
+    if (id === 'bloom') { const n = this.uv(id, 1), a0 = this.rnd() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + i * 2.4, r = this.s.range * (0.3 + 0.55 * Math.sqrt((i + 0.5) / n)); this.mines.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, dmg: this.uv(id, 0) * this.power, life: 30, big: true }); } }
     if (id === 'echo' && this.asp(id, 1)) this.skin += this.s.hp * 0.25;
     this.run.ux[id] = (this.run.ux[id] ?? 0) + 1 + Math.sqrt(this.run.wave) / 5;
     this.emit('ult', 0, 0, { id }); return true;
@@ -248,6 +248,8 @@ export class Sim {
     }
     for (let i = this.meteors.length; i--;) { const m = this.meteors[i]; m.t -= dt; if (m.t <= 0) { this.meteors.splice(i, 1); if (this.asp('rain', 1)) r.cash += waveCash(r.wave) * 3 * s.cashB * s.cash; this.blast(m.x, m.y, 5.5, m.dmg, '#9db4ff'); } }
   }
+  /** Mines grow where enemies walk, so they move outwards as range does. */
+  private mineSpot() { return Math.max(8, this.s.range * (0.3 + 0.6 * this.rnd())); }
   get ring() { return this.ringR; }
   private strongest() { let b: Enemy | null = null; for (const e of this.enemies) if (!e.dead && Math.hypot(e.x, e.y) < this.spawnR && (!b || e.hp > b.hp)) b = e; return b; }
   private chain(x: number, y: number, n: number, dmg: number, reach: number, col = '#7dd3fc', skip = 0) {
@@ -352,7 +354,7 @@ export class Sim {
     while (this.fireT <= 0 && guard++ < 4) { if (!this.fire(0, 0, heavy)) { this.fireT = 0; break; } this.fireT += 1 / vol; if (this.rnd() < s.rfC * heavy && this.surge <= 0) { this.surge = s.rfD; this.emit('surge', 0, 0); } }
     if (this.on('echo')) { this.echoT -= dt; if (this.echoT <= 0) { const a = r.time * 0.9; if (this.fire(Math.cos(a) * 9, Math.sin(a) * 9, this.uv('echo', 0) * heavy)) this.echoT = 1 / vol; else this.echoT = 0; } }
     if (s.shkR > 0) { this.shk -= dt; if (this.shk <= 0) { this.shk = s.shkF; this.emit('pulse', 0, 0, { r: s.shkR }); for (const e of this.enemies) if (Math.hypot(e.x, e.y) < s.shkR) this.push(e, 7); } }
-    if (s.mineN > 0) { this.mineT -= dt; if (this.mineT <= 0) { this.mineT = 60 / s.mineN; const a = this.rnd() * 6.28, d = 8 + this.rnd() * 12; if (this.mines.length < 40) this.mines.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, dmg: s.dmg * s.mineD, life: 40, big: false }); } }
+    if (s.mineN > 0) { this.mineT -= dt; if (this.mineT <= 0) { this.mineT = 60 / s.mineN; const a = this.rnd() * 6.28, d = this.mineSpot(); if (this.mines.length < 40) this.mines.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, dmg: s.dmg * s.mineD, life: 40, big: false }); } }
     this.stepUlts(dt);
 
     // Enemies
@@ -395,7 +397,7 @@ export class Sim {
       if (d <= m + e.def.r * 0.6) { p.x = e.x; p.y = e.y; this.hitShot(p, e); } else { p.x += dx / d * m; p.y += dy / d * m; }
     }
     for (const b of this.bolts) { b.px = b.x; b.py = b.y; const d = Math.hypot(b.x, b.y), m = 26 * dt; if (d < stopR + m) { b.dead = true; if (this.rnd() < s.refl) { const o = this.strongest(); if (o) { this.hurt(o, b.dmg * 4, '#ff9d9d', true); this.emit('deflect', o.x, o.y); } continue; } this.damageTower(b.dmg, b.x, b.y, null); if (this.dead) return; } else { b.x -= b.x / d * m; b.y -= b.y / d * m; } }
-    for (let i = this.mines.length; i--;) { const m = this.mines[i]; m.life -= dt; let hit = m.life <= 0; if (!hit) for (const e of E) if (!e.dead && (e.x - m.x) ** 2 + (e.y - m.y) ** 2 < (e.def.r + 1.5) ** 2) { hit = true; if (this.rnd() * 100 < this.rel('regrow')) { m.life = 40; const a = this.rnd() * 6.28, d = 8 + this.rnd() * 14; this.mines.push({ ...m, x: Math.cos(a) * d, y: Math.sin(a) * d }); } this.mines.splice(i, 1); this.blast(m.x, m.y, (m.big ? 6 : 4) * (this.fuse('frost') ? 2 : 1), m.dmg * (m.big && this.asp('bloom', 1) ? 2 : 1), '#f5a3ff'); if (m.big && this.asp('bloom', 0)) for (const o of E) if ((o.x - m.x) ** 2 + (o.y - m.y) ** 2 < 64) this.push(o, 8); break; } if (m.life <= 0) this.mines.splice(this.mines.indexOf(m), 1); }
+    for (let i = this.mines.length; i--;) { const m = this.mines[i]; m.life -= dt; let hit = m.life <= 0; if (!hit) for (const e of E) if (!e.dead && (e.x - m.x) ** 2 + (e.y - m.y) ** 2 < (e.def.r + 1.5) ** 2) { hit = true; if (this.rnd() * 100 < this.rel('regrow')) { m.life = 40; const a = this.rnd() * 6.28, d = this.mineSpot(); this.mines.push({ ...m, x: Math.cos(a) * d, y: Math.sin(a) * d }); } this.mines.splice(i, 1); this.blast(m.x, m.y, (m.big ? 6 : 4) * (this.fuse('frost') ? 2 : 1), m.dmg * (m.big && this.asp('bloom', 1) ? 2 : 1), '#f5a3ff'); if (m.big && this.asp('bloom', 0)) for (const o of E) if ((o.x - m.x) ** 2 + (o.y - m.y) ** 2 < 64) this.push(o, 8); break; } if (m.life <= 0) this.mines.splice(this.mines.indexOf(m), 1); }
     clean(this.enemies); clean(this.shots); clean(this.bolts);
     if (!this.queue.length && ((!this.enemies.length && this.waveT > 1) || this.waveT > 24)) this.endWave();
   }

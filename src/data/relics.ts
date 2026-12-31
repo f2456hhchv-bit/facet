@@ -33,6 +33,9 @@ export const RELIC: Record<string, RelicDef> = Object.fromEntries(RELICS.map(x =
 /** Total best waves for each relic slot. */
 export const RELIC_SLOTS = [0, 200, 600];
 
+/** Owned relics can be traded for another at the same rank from here. */
+export const TRADE_FROM = 100;
+
 export const isMark = (w: number) => w === 50 || w === 100 || w === 250 || (w >= 500 && w % 500 === 0);
 export const markBoss = (w: number) => (w === 50 ? 'cantor' : w === 100 ? 'twin' : w === 250 ? 'eater' : w % 1000 === 0 ? 'king' : 'minster');
 export const nextMark = (w: number) => { for (let i = w + 1; ; i++) if (isMark(i)) return i; };
