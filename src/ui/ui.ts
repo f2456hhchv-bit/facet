@@ -155,9 +155,10 @@ export class UI {
       <h2>Settings</h2><div class="sets">${sw('sound', 'Sound', set.sound)}${'vibrate' in navigator ? sw('haptics', 'Vibration', set.haptics) : ''}${sw('numbers', 'Damage numbers', set.numbers)}${sw('motion', 'Screen shake and motion', set.motion)}${sw('battery', 'Battery saver', set.battery)}</div>
       <h2>Records</h2><dl><dt>Runs</dt><dd>${s.stats.runs}</dd><dt>Enemies shattered</dt><dd>${big(s.stats.kills)}</dd><dt>Time in the dark</dt><dd>${dur(s.stats.time)}</dd><dt>Coins earned while away</dt><dd>${big(s.stats.away)}</dd></dl>
       <h2>Enemies</h2><dl class="foe">${ENEMIES.map(e => `<dt>${e.name}</dt><dd>${e.desc}</dd>`).join('')}</dl>
-      <h2>Your save</h2><p class="hint">Progress lives in this browser only. Keep a copy of the code somewhere safe.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Save code" placeholder="Copy your code, or paste one here to load it"></textarea><div class="row"><button data-a="copy" class="mini">Copy save</button><button data-a="load" class="mini">Load code</button><button data-a="wipe" class="mini bad">${this.armed === 'wipe' ? 'Tap again to erase' : 'Erase all'}</button></div><p class="hint">FACET v0.06</p>`;
+      <h2>Your save</h2><p class="hint">Progress lives in this browser only. Keep a copy of the code somewhere safe.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Save code" placeholder="Copy your code, or paste one here to load it"></textarea><div class="row"><button data-a="copy" class="mini">Copy save</button><button data-a="load" class="mini">Load code</button><button data-a="wipe" class="mini bad">${this.armed === 'wipe' ? 'Tap again to erase' : 'Erase all'}</button></div><p class="hint">FACET v0.06.1</p>`;
     }
-    const b = $('#body'); this.lastKey = this.key(); b.innerHTML = h; b.scrollTop = this.scroll[this.key()] ?? 0;
+    const b = $('#body'), k = this.key(), at = k === this.lastKey ? b.scrollTop : this.scroll[k] ?? 0; // redrawing the same page keeps your place
+    this.lastKey = k; b.innerHTML = h; b.scrollTop = at;
   }
   private trialCard() {
     const g = this.g; if (!g.trialOpen) return `<h2>Daily trial</h2><p class="hint">Opens at ${TRIAL_FROM} total best waves.</p>`; const t = g.trialInfo, left = TRIAL_WINS - t.wins % TRIAL_WINS;
