@@ -117,9 +117,16 @@ export class Game {
   /** Advance by real seconds. Returns how far between two steps we are, for smooth drawing. */
   tick(real: number): number {
     const sim = this.sim; if (this.mode !== 'run' || !sim || this.paused) return 1;
-    const h = 1 / 30; this.acc = Math.min(this.acc + real * this.save.speed, h * 12);
+    const h = 1 / 30; this.acc = Math.min(this.acc + real * this.pace(real), h * 12);
     while (this.acc >= h && !sim.dead) { sim.step(h); this.acc -= h; } if (sim.dead) this.finish(); return this.acc / h;
   }
+  private slowT = 0;
+  /** Anything to tap plays at normal speed, and a landmark falls in slow motion. */
+  private pace(real: number) {
+    const sim = this.sim!; if (sim.finale) { sim.finale = ''; this.slowT = 1.5; } if (this.slowT > 0) { this.slowT -= real; return 0.22; }
+    return sim.cracks.length ? 1 : this.save.speed;
+  }
+  tap(x: number, y: number, rad: number) { return this.mode === 'run' && !this.paused && this.sim ? this.sim.tap(x, y, rad) : ''; }
   private finish() {
     const r = this.sim!.run, s = this.save; this.bankXp(r); this.earn(r.coins - this.banked); this.banked = r.coins; s.stats.kills += r.kills; s.stats.time += r.time; s.run = null;
     if (r.trial) this.payTrial(r);

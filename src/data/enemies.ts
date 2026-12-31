@@ -20,10 +20,10 @@ export const ENEMIES: EnemyDef[] = [
   e('comet', 'Comet', 'Slow, then suddenly very fast.', 17, 6, 2.4, 3.6, 20, 20, 999, 0, { boss: true }),
   e('mirror', 'Mirror', 'Turns away all shots for two seconds in every six.', 16, 5, 3, 3.8, 20, 20, 999, 0, { boss: true }),
   e('heart', 'Void Heart', 'Its presence slows your attack speed by a third.', 26, 6, 2.6, 4.4, 24, 24, 999, 0, { boss: true }),
-  e('cantor', 'The Cantor', 'Landmark, wave 50. Falls silent twice, and calls a ring of enemies each time.', 26, 5, 2.6, 4.6, 40, 40, 999, 0, { boss: true }),
-  e('twin', 'The Twins', 'Landmark, wave 100. Kill one and the other goes berserk.', 17, 5, 2.8, 3.8, 24, 24, 999, 0, { boss: true }),
-  e('eater', 'The Lantern Eater', 'Landmark, wave 250. Swallows the recharge of your ultimates.', 32, 6, 2.6, 4.8, 50, 50, 999, 0, { boss: true }),
-  e('minster', 'The Walking Minster', 'Landmark, wave 500 and beyond. Regrows its stone unless you keep hitting it hard.', 34, 7, 2.2, 5.4, 60, 60, 999, 0, { boss: true }),
+  e('cantor', 'The Cantor', 'Landmark, wave 50. Falls silent twice. Break its three seals in time, or it calls a ring of enemies.', 26, 5, 2.6, 4.6, 40, 40, 999, 0, { boss: true }),
+  e('twin', 'The Twins', 'Landmark, wave 100. Tap one to focus it. Kill one alone and the other goes berserk, so bring both down together.', 17, 5, 2.8, 3.8, 24, 24, 999, 0, { boss: true }),
+  e('eater', 'The Lantern Eater', 'Landmark, wave 250. Steals light from your ultimates. Catch the lights before they reach it.', 32, 6, 2.6, 4.8, 50, 50, 999, 0, { boss: true }),
+  e('minster', 'The Walking Minster', 'Landmark, wave 500 and beyond. Regrows its stone. Strike the keystone when it glows to stop it.', 34, 7, 2.2, 5.4, 60, 60, 999, 0, { boss: true }),
   e('king', 'The Unlit King', 'Landmark, every thousandth wave. Everything the others can do.', 42, 8, 2.4, 5.4, 90, 90, 999, 0, { boss: true }),
 ];
 export const ENEMY: Record<string, EnemyDef> = Object.fromEntries(ENEMIES.map(x => [x.id, x]));

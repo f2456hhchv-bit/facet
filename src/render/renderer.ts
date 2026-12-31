@@ -14,6 +14,10 @@ export class Renderer {
   constructor(private c: HTMLCanvasElement, public o: RenderOpts) { this.x = c.getContext('2d', { alpha: false })!; this.raysCv = rays(); this.resize(); new ResizeObserver(() => this.resize()).observe(c); }
   resize() { const b = this.c.getBoundingClientRect(); this.dpr = Math.min(this.o.battery ? 1 : 2, devicePixelRatio || 1) * this.q; this.w = Math.max(50, b.width); this.h = Math.max(50, b.height); this.c.width = Math.round(this.w * this.dpr); this.c.height = Math.round(this.h * this.dpr); const [v, x] = cv(256); const g = x.createRadialGradient(128, 128, 70, 128, 128, 182); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(3,1,8,.82)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); this.vig = v; }
   reset() { this.bits = []; this.txt = []; this.rings = []; this.bolts = []; this.banner.l = 0; this.flash = 0; this.shake = 0; }
+  private map = { s: 1, x: 0, y: 0 }; private drama = 0; /** Where the buttons at the top end, in pixels. */ top = 0;
+  /** Screen point to metres from the crystal. */
+  toWorld(px: number, py: number) { const b = this.c.getBoundingClientRect(), m = this.map; return { x: (px - b.left - m.x) / m.s, y: (py - b.top - m.y) / m.s, rad: 34 / m.s }; }
+  get announcing() { return this.banner.l > 0.2; }
   announce(t: string, s = '', col = '#fff') { this.banner = { t, s, l: 2.2, col }; }
   private cap() { return this.o.battery ? 90 : 320 * this.q; }
   private shatter(x: number, y: number, col: string, n: number, pow: number, s = 1) { for (let i = 0; i < n && this.bits.length < this.cap(); i++) { const a = Math.random() * 6.28, v = pow * (.3 + Math.random()); this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, va: Math.random() * 14 - 7, s: s * (.35 + Math.random() * .7), col: Math.random() < .35 ? '#ffffff' : col, l: 0, m: .35 + Math.random() * .5 }); } }
@@ -38,12 +42,18 @@ export class Renderer {
       case 'ult': { const u = ULT[e.id]; this.pulse(u.colour, .3); this.bump(.35); this.rings.push({ x: 0, y: 0, r: 3, to: 26, col: u.colour, l: 0, m: .6, w: .8 }); this.sound('ult'); break; }
       case 'fusion': this.announce(e.name, 'Fusion', '#ffe9c4'); this.pulse('#ffe9c4', .5); this.bump(.7); this.sound('fusion'); break;
       case 'wave': if (e.boss) this.sound('boss'); break;
-      case 'boss': this.announce(e.name, 'Boss', '#ff8f8f'); break;
+      case 'boss': { const lm = /^The /.test(e.name); this.announce(e.name, lm ? 'Landmark' : 'Boss', lm ? '#ffe08a' : '#ff8f8f'); if (lm) { this.banner.l = 3; this.bump(1); this.sound('boss'); } break; }
+      case 'crack': this.shatter(e.x, e.y, '#ffe08a', 14, 18, 1.1); this.rings.push({ x: e.x, y: e.y, r: 1, to: 7, col: '#ffe08a', l: 0, m: .3, w: .8 }); this.bump(.25); this.sound('crack'); break;
+      case 'broke': this.text(e.x, e.y - 7, e.t, '#ffe08a', 1.5); this.shatter(e.x, e.y, '#ffffff', 34, 24, 1.6); this.rings.push({ x: e.x, y: e.y, r: 3, to: 20, col: '#ffffff', l: 0, m: .5, w: 1.2 }); this.pulse('#ffe08a', .5); this.bump(.8); this.sound('perk'); break;
+      case 'summon': this.rings.push({ x: e.x, y: e.y, r: 14, to: 3, col: '#ff6b6b', l: 0, m: .5, w: 1 }); this.text(e.x, e.y - 7, 'It calls for help', '#ff8f8f', 1.3); this.sound('boss'); break;
+      case 'gulp': this.shatter(e.x, e.y, '#ff8a4c', 8, 10, .9); this.sound('ouch'); break;
+      case 'together': this.text(e.x, e.y - 7, 'Together', '#ffe08a', 1.6); break;
+      case 'finale': this.announce(e.name + ' falls', 'Landmark cleared', '#ffe08a'); this.banner.l = 3; for (let i = 0; i < 3; i++) this.rings.push({ x: e.x, y: e.y, r: 2, to: 24 + i * 22, col: i % 2 ? '#ffffff' : '#ffe08a', l: -i * .1, m: .9, w: 2 }); this.shatter(e.x, e.y, '#ffe08a', 110, 40, 3); this.pulse('#ffffff', 1); this.bump(1.6); this.sound('fusion'); break;
       case 'mend': this.rings.push({ x: 0, y: 0, r: 14, to: 3, col: '#7cf0a4', l: 0, m: .6, w: .7 }); this.text(0, -6, 'Mended', '#7cf0a4', 1.1); break;
       case 'skip': this.text(0, -7, '+' + big(e.n) + ' skipped coins', '#ffc766', 1.3); break;
       case 'rush': this.announce(`+${e.n} ${e.n > 1 ? 'waves' : 'wave'}`, 'Rush', '#ffe3a8'); this.rings.push({ x: 0, y: 0, r: 4, to: this.view * 1.2, col: '#ffe3a8', l: 0, m: .8, w: 1 }); break;
       case 'sing': this.rings.push({ x: e.x, y: e.y, r: 3, to: 16, col: '#ffe08a', l: 0, m: .8, w: 1 }); this.pulse('#ffe08a', .3); this.bump(.5); this.sound('boss'); break;
-      case 'eat': this.rings.push({ x: e.x, y: e.y, r: 26, to: 3, col: '#ff8a4c', l: 0, m: .6, w: .9 }); this.text(e.x, e.y - 6, 'Swallowed', '#ffb07a', 1.2); break;
+      case 'eat': this.rings.push({ x: e.x, y: e.y, r: 26, to: 3, col: '#ff8a4c', l: 0, m: .6, w: .9 }); this.sound('boss'); break;
       case 'rage': this.shatter(e.x, e.y, '#ff5a5a', 24, 20, 1.2); this.text(e.x, e.y - 6, 'Enraged', '#ff7a7a', 1.3); this.bump(.6); break;
       case 'defy': this.announce('Defied', 'Death', '#fff'); this.pulse('#ffffff', .7); this.bump(1); break;
       case 'wallbreak': this.shatter(0, 0, '#bfe9ff', 36, 26, 1.2); this.bump(.6); this.sound('bossdie'); break;
@@ -58,7 +68,7 @@ export class Renderer {
     const hue = sim ? TIERS[sim.run.tier].hue : home.hue; if (hue !== this.floorHue) { this.floorHue = hue; this.floorCv = floor(hue); }
     const want = sim ? sim.s.range * 1.12 : 17; this.view += (want - this.view) * Math.min(1, dt * 3);
     const S = Math.min(this.w, this.h) / 2 / this.view, sh = this.shake * 5; this.shake = Math.max(0, this.shake - dt * 3.2);
-    const cx = this.w / 2 + (Math.random() - .5) * sh, cy = this.h * (sim ? .5 : .46) + (Math.random() - .5) * sh; const sc = this.dpr * S;
+    const cx = this.w / 2 + (Math.random() - .5) * sh, cy = this.h * (sim ? .5 : .46) + (Math.random() - .5) * sh; const sc = this.dpr * S; this.map = { s: S, x: this.w / 2, y: this.h * (sim ? .5 : .46) };
     x.setTransform(sc, 0, 0, sc, cx * this.dpr, cy * this.dpr); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     const cover = Math.max(this.w, this.h) / S * 1.12; x.drawImage(this.floorCv, -cover / 2, -cover / 2, cover, cover);
     x.globalCompositeOperation = 'lighter';
@@ -66,6 +76,8 @@ export class Renderer {
     if (this.flash > .01) { x.globalAlpha = this.flash * .5; const g = glow(this.flashCol), R = this.view * 1.6; x.drawImage(g, -R, -R, R * 2, R * 2); this.flash *= Math.exp(-dt * 5); }
     x.globalAlpha = .4; x.drawImage(glow('#cfc4ff'), -13, -13, 26, 26);
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    const lm = !!sim && !sim.dead && (sim.enemies.some(e => e.mk) || (sim.isMark(sim.run.wave) && sim.waveT < 3)); this.drama += ((lm ? 1 : 0) - this.drama) * Math.min(1, dt * 2.5);
+    if (this.drama > .02) { x.fillStyle = `rgba(4,1,9,${.52 * this.drama})`; x.fillRect(-cover / 2, -cover / 2, cover, cover); }
     if (sim) this.world(sim, al, S);
     // Crystal
     this.recoil *= Math.exp(-dt * 12); this.hurt *= Math.exp(-dt * 5);
@@ -74,7 +86,7 @@ export class Renderer {
       crystal(x, R, m ? this.t : 2, L, .55 + .45 * hp, this.hurt); x.globalCompositeOperation = 'lighter'; x.globalAlpha = .16 + this.recoil * .22; x.drawImage(glow('#ffe9c8'), -R * 1.5, -R * 1.5, R * 3, R * 3); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     }
     this.fx(dt); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); x.drawImage(this.vig, 0, 0, this.w, this.h);
-    if (this.banner.l > 0) { const b = this.banner; b.l -= dt; const a = Math.min(1, b.l * 1.6, (2.2 - b.l) * 5); x.globalAlpha = Math.max(0, a); x.textAlign = 'center'; const y = this.h * .27; x.font = '600 15px "Barlow Semi Condensed",sans-serif'; x.fillStyle = '#d9d0ee'; x.fillText(b.s, this.w / 2, y - 26); x.font = `${Math.min(38, this.w / 11)}px Federo,serif`; x.lineWidth = 5; x.strokeStyle = 'rgba(8,4,16,.8)'; x.strokeText(b.t, this.w / 2, y + 6); x.fillStyle = b.col; x.fillText(b.t, this.w / 2, y + 6); x.globalAlpha = 1; }
+    if (this.banner.l > 0) { const b = this.banner; b.l -= dt; const a = Math.min(1, b.l * 1.6, Math.max(0, 3 - b.l) * 5 + (b.l < 2.2 ? (2.2 - b.l) * 5 : 0)); x.globalAlpha = Math.max(0, a); x.textAlign = 'center'; const y = Math.max(this.h * .27, this.top + 52); x.font = '600 15px "Barlow Semi Condensed",sans-serif'; x.fillStyle = '#d9d0ee'; x.fillText(b.s, this.w / 2, y - 26); x.font = `${Math.min(38, this.w / 11)}px Federo,serif`; x.lineWidth = 5; x.strokeStyle = 'rgba(8,4,16,.8)'; x.strokeText(b.t, this.w / 2, y + 6); x.fillStyle = b.col; x.fillText(b.t, this.w / 2, y + 6); x.globalAlpha = 1; }
   }
   private world(sim: Sim, al: number, S: number) {
     const x = this.x, s = sim.s, t = this.t, px = 1 / S;
@@ -94,8 +106,12 @@ export class Renderer {
       x.globalCompositeOperation = 'lighter'; x.globalAlpha = Math.min(1, Math.max(.4, 1.4 - d / (s.range * 1.05)) + e.flash * .5); x.drawImage(sp.rim, -z / 2, -z / 2, z, z); if (e.flash > .3) { x.globalAlpha = e.flash * .5; x.drawImage(sp.body[0], -z / 2, -z / 2, z, z); }
       if (e.slowT > 0) { x.globalAlpha = .4; x.drawImage(glow('#8ef0e4'), -r * 1.4, -r * 1.4, r * 2.8, r * 2.8); }
       x.restore();
-      if (e.boss) { x.fillStyle = 'rgba(6,3,14,.8)'; x.fillRect(X - 5, Y - r - 2.6, 10, 1.1); x.fillStyle = e.shield ? '#aef4ff' : '#ff6b6b'; x.fillRect(X - 5, Y - r - 2.6, 10 * Math.max(0, f), 1.1); if (e.def.id === 'monolith') { x.strokeStyle = '#d9ccff'; x.lineWidth = .55; for (let i = 0; i < Math.ceil(f * 4); i++) { x.beginPath(); x.arc(X, Y, r * 1.28, i * 1.571 + t * .5, i * 1.571 + t * .5 + 1.25); x.stroke(); } } if (e.shield) { x.strokeStyle = '#c9f7ff'; x.lineWidth = .5; x.beginPath(); x.arc(X, Y, r * 1.35, 0, 7); x.stroke(); } }
+      if (e.boss && !e.mk) { x.fillStyle = 'rgba(6,3,14,.8)'; x.fillRect(X - 5, Y - r - 2.6, 10, 1.1); x.fillStyle = e.shield ? '#aef4ff' : '#ff6b6b'; x.fillRect(X - 5, Y - r - 2.6, 10 * Math.max(0, f), 1.1); if (e.def.id === 'monolith') { x.strokeStyle = '#d9ccff'; x.lineWidth = .55; for (let i = 0; i < Math.ceil(f * 4); i++) { x.beginPath(); x.arc(X, Y, r * 1.28, i * 1.571 + t * .5, i * 1.571 + t * .5 + 1.25); x.stroke(); } } if (e.shield) { x.strokeStyle = '#c9f7ff'; x.lineWidth = .5; x.beginPath(); x.arc(X, Y, r * 1.35, 0, 7); x.stroke(); } }
     }
+    if (sim.focus && !sim.focus.dead) { const e = sim.focus, R = e.def.r * 1.9; x.strokeStyle = '#ffe08a'; x.lineWidth = 2.4 * px; for (let i = 0; i < 4; i++) { const a = i * 1.571 + t * .8; x.beginPath(); x.arc(e.x, e.y, R, a, a + .8); x.stroke(); } }
+    for (const e of sim.enemies) if (e.stun > 0) { x.strokeStyle = 'rgba(255,224,138,.8)'; x.lineWidth = 2 * px; x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * .628 + t * 3, q = e.def.r * (i % 2 ? 1.35 : 1.65); x.lineTo(e.x + Math.cos(a) * q, e.y + Math.sin(a) * q); } x.closePath(); x.stroke(); }
+    // Things to tap: a bright gem with a ring that runs down
+    for (const c of sim.cracks) { const k = Math.max(0, c.t / c.max), z = 13 * px * (1 + Math.sin(t * 9) * .1), light = c.kind === 'light'; x.save(); x.translate(c.x, c.y); x.globalCompositeOperation = 'lighter'; x.drawImage(glow(light ? '#9fd8ff' : '#ffc94d'), -z * 3, -z * 3, z * 6, z * 6); x.globalCompositeOperation = 'source-over'; x.fillStyle = light ? '#e4f5ff' : '#fff3c9'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * .7854 + t, q = i % 2 ? z * .42 : z; x.lineTo(Math.cos(a) * q, Math.sin(a) * q); } x.closePath(); x.fill(); x.strokeStyle = light ? '#9fd8ff' : '#ffc94d'; x.lineWidth = 3 * px; x.beginPath(); x.arc(0, 0, z * 1.75, -1.571, -1.571 + 6.283 * k); x.stroke(); x.restore(); }
     x.globalCompositeOperation = 'lighter';
     for (const b of sim.bolts) { const X = b.px + (b.x - b.px) * al, Y = b.py + (b.y - b.py) * al; x.drawImage(glow('#ff4d4d'), X - 1.9, Y - 1.9, 3.8, 3.8); }
     x.lineCap = 'round'; for (const p of sim.shots) { const X = p.px + (p.x - p.px) * al, Y = p.py + (p.y - p.py) * al, dx = p.x - p.px, dy = p.y - p.py, k = p.kind ? 1.6 : .9; if (p.px === 0 && p.py === 0 && p.kind) continue; x.strokeStyle = p.kind ? 'rgba(197,242,107,.85)' : 'rgba(255,248,232,.9)'; x.lineWidth = p.kind ? .75 : .42; x.beginPath(); x.moveTo(X - dx * k, Y - dy * k); x.lineTo(X, Y); x.stroke(); }
@@ -110,7 +126,7 @@ export class Renderer {
   private fx(dt: number) {
     const x = this.x; let j = 0;
     for (const b of this.bits) { b.l += dt; if (b.l >= b.m) continue; this.bits[j++] = b; b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - 2.5 * dt; b.vy *= 1 - 2.5 * dt; b.a += b.va * dt; const k = 1 - b.l / b.m, s = b.s * (.4 + k * .6), c = Math.cos(b.a) * s, q = Math.sin(b.a) * s; x.globalAlpha = k; x.fillStyle = b.col; x.beginPath(); x.moveTo(b.x + c, b.y + q); x.lineTo(b.x - q * .6 - c * .5, b.y + c * .6 - q * .5); x.lineTo(b.x + q * .5 - c * .4, b.y - c * .5 - q * .4); x.fill(); } this.bits.length = j;
-    x.globalCompositeOperation = 'lighter'; j = 0; for (const r of this.rings) { r.l += dt; if (r.l >= r.m) continue; this.rings[j++] = r; const k = r.l / r.m; x.globalAlpha = 1 - k; x.strokeStyle = r.col; x.lineWidth = r.w * (1 - k * .7); x.beginPath(); x.arc(r.x, r.y, r.r + (r.to - r.r) * (1 - (1 - k) ** 2), 0, 7); x.stroke(); } this.rings.length = j;
+    x.globalCompositeOperation = 'lighter'; j = 0; for (const r of this.rings) { r.l += dt; if (r.l >= r.m) continue; this.rings[j++] = r; if (r.l < 0) continue; const k = r.l / r.m; x.globalAlpha = 1 - k; x.strokeStyle = r.col; x.lineWidth = r.w * (1 - k * .7); x.beginPath(); x.arc(r.x, r.y, r.r + (r.to - r.r) * (1 - (1 - k) ** 2), 0, 7); x.stroke(); } this.rings.length = j;
     j = 0; for (const b of this.bolts) { b.l += dt; if (b.l > .2) continue; this.bolts[j++] = b; x.globalAlpha = 1 - b.l / .2; for (const [w, c] of [[1.1, b.col], [.35, '#ffffff']] as const) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); b.pts.forEach((p, i) => { if (!i) return x.moveTo(p[0], p[1]); const o = b.pts[i - 1]; for (let n = 1; n < 4; n++) x.lineTo(o[0] + (p[0] - o[0]) * n / 4 + Math.random() * 2.4 - 1.2, o[1] + (p[1] - o[1]) * n / 4 + Math.random() * 2.4 - 1.2); x.lineTo(p[0], p[1]); }); x.stroke(); } } this.bolts.length = j;
     x.globalCompositeOperation = 'source-over'; x.textAlign = 'center'; j = 0; const u = this.view / 34; for (const t of this.txt) { t.l += dt; if (t.l >= t.m) continue; this.txt[j++] = t; const k = t.l / t.m; x.globalAlpha = 1 - k * k; x.font = `700 ${2.5 * t.s * u}px "Barlow Semi Condensed",sans-serif`; x.lineWidth = .5 * u; x.strokeStyle = 'rgba(8,4,16,.85)'; const y = t.y - k * 5 * u; x.strokeText(t.t, t.x, y); x.fillStyle = t.col; x.fillText(t.t, t.x, y); } this.txt.length = j; x.globalAlpha = 1;
   }

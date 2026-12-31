@@ -28,11 +28,14 @@ const QUICK_CASH = 0.035;
 
 export interface Enemy {
   id: number; def: EnemyDef; x: number; y: number; px: number; py: number; hp: number; max: number; dmg: number; spd: number;
-  atkT: number; hits: number; slowT: number; rend: number; burnT: number; orbT: number; flash: number; tick: number; elite: boolean; ward: boolean; boss: boolean; shield: boolean; dead: boolean; trapped: boolean; life: number; firm: number; phase: number; hush: number; grow: number; mark: number; wave: number;
+  atkT: number; hits: number; slowT: number; rend: number; burnT: number; orbT: number; flash: number; tick: number; elite: boolean; ward: boolean; boss: boolean; shield: boolean; dead: boolean; trapped: boolean; life: number; firm: number; phase: number; stun: number; mk: boolean; hush: number; grow: number; mark: number; wave: number;
 }
 interface Shot { x: number; y: number; px: number; py: number; t: Enemy | null; tx: number; ty: number; mul: number; b: number; last: number; kind: 0 | 1; dead: boolean; echo?: boolean; hops?: number }
 interface Bolt { x: number; y: number; px: number; py: number; dmg: number; dead: boolean }
 interface Mine { x: number; y: number; dmg: number; life: number; big: boolean }
+/** Something to tap during a landmark fight. Untouched ones run out by themselves, so nobody has to tap. */
+export interface Crack { kind: 'seal' | 'light' | 'key'; boss: Enemy; x: number; y: number; t: number; max: number }
+const MARKS = new Set(['cantor', 'twin', 'eater', 'minster', 'king']);
 interface Meteor { x: number; y: number; t: number; dmg: number }
 export type Ev = { k: string; x: number; y: number; [key: string]: any };
 
@@ -63,7 +66,7 @@ export class Sim {
   dead = false; taken = 0; skin = 0; private want: { id: string; cost: number; over?: boolean } | null = null; wallHp = 0; wallT = 0; ev: Ev[] = []; headless: boolean;
   spin = 0; beamA = 0; eclipse = { x: 0, y: 0 }; waveT = 0; waveFired = false; fused: Set<string> = new Set();
   private queue: { d: EnemyDef; at: number; elite: boolean }[] = [];
-  private uid = 1; private after = false; private shotN = 0; private tally = 0; private calmT = 0; private conductT = 0; private fireT = 0; private surge = 0; private shk = 5; private mineT = 0; private echoT = 0; private ringR = -1; private ringHit = new Set<number>();
+  private uid = 1; cracks: Crack[] = []; focus: Enemy | null = null; finale = ''; private lights = 0; private after = false; private shotN = 0; private tally = 0; private calmT = 0; private conductT = 0; private fireT = 0; private surge = 0; private shk = 5; private mineT = 0; private echoT = 0; private ringR = -1; private ringHit = new Set<number>();
   private seekQ = 0; private seekT = 0; private rainQ = 0; private rainT = 0; private arcT = 0; private bossAlive: EnemyDef | null = null; private bursting = false;
   onWave?: (w: number) => void; onBoss?: (w: number) => void; onPerk?: () => void;
 
@@ -92,15 +95,16 @@ export class Sim {
     const r = this.run, w = r.wave, T = TIERS[r.tier], s = this.s;
     this.waveT = 0; this.queue = []; this.taken = 0; this.want = null; this.skin = s.skin * s.hp;
     this.tally = 0; const rules = (r.lo.tr ?? []).map(k => RULE[k]).filter(Boolean);
-    const n = Math.round(waveCount(w) * s.count), span = 11;
+    // Landmark waves open on the boss alone, with a smaller crowd behind it.
+    const mark = this.isMark(w), n = Math.round(waveCount(w) * s.count * (mark ? 0.6 : 1)), span = 11, wait = mark ? 7 : 0; this.cracks = []; this.focus = null;
     const pool = ENEMIES.filter(e => e.weight && w >= e.from).map(e => ({ e, w: e.weight * (T.bias?.[e.id] ?? 1) * rules.reduce((a, q) => a * (q.bias?.[e.id] ?? 1), 1) * (e.id === 'gilded' ? this.rel('gild') || 1 : 1) }));
     const sum = pool.reduce((a, b) => a + b.w, 0), elite = (T.elite ?? 0) + (w > 60 ? 0.01 : 0) + rules.reduce((a, q) => a + (q.elite ?? 0), 0);
     for (let i = 0; i < n; i++) {
       let x = this.rnd() * sum, d = pool[0].e;
       for (const q of pool) { x -= q.w; if (x <= 0) { d = q.e; break; } }
-      this.queue.push({ d, at: (i / n) * span + this.rnd() * 0.5, elite: this.rnd() < elite });
+      this.queue.push({ d, at: wait + (i / n) * span + this.rnd() * 0.5, elite: this.rnd() < elite });
     }
-    if (this.isMark(w)) { const b = markBoss(w); this.queue.push({ d: ENEMY[b], at: 4, elite: false }); if (b === 'twin') this.queue.push({ d: ENEMY.twin, at: 4.5, elite: false }); }
+    if (mark) { const b = markBoss(w); this.queue.push({ d: ENEMY[b], at: 1.5, elite: false }); if (b === 'twin') this.queue.push({ d: ENEMY.twin, at: 1.6, elite: false }); }
     else if (this.isBoss(w)) this.queue.push({ d: ENEMY[BOSS_ORDER[(Math.floor(w / this.bossEvery) - 1) % BOSS_ORDER.length]], at: 4, elite: false });
     this.queue.sort((a, b) => b.at - a.at);
     if (w >= PERK_FROM && w >= r.nextPerk && !r.choices.length) this.offerPerk();
@@ -251,7 +255,38 @@ export class Sim {
   /** Mines grow where enemies walk, so they move outwards as range does. */
   private mineSpot() { return Math.max(8, this.s.range * (0.3 + 0.6 * this.rnd())); }
   get ring() { return this.ringR; }
-  private strongest() { let b: Enemy | null = null; for (const e of this.enemies) if (!e.dead && Math.hypot(e.x, e.y) < this.spawnR && (!b || e.hp > b.hp)) b = e; return b; }
+  /** The player touched the arena. Returns what was hit. */
+  tap(x: number, y: number, rad: number): string {
+    if (this.dead) return ''; let c: Crack | null = null, cd = rad;
+    for (const k of this.cracks) { const d = Math.hypot(k.x - x, k.y - y); if (d < cd) { cd = d; c = k; } }
+    if (c) {
+      const e = c.boss, kind = c.kind; this.cracks.splice(this.cracks.indexOf(c), 1); this.emit('crack', c.x, c.y);
+      if (kind === 'light') this.lights++;
+      if (!this.cracks.some(k => k.boss === e && k.kind === kind)) {
+        if (kind === 'seal') { e.hush = 0; e.shield = false; e.stun = 4; this.emit('broke', e.x, e.y, { t: 'Silence broken' }); }
+        if (kind === 'key') { e.stun = 2.5; this.emit('broke', e.x, e.y, { t: 'Keystone cracked' }); this.hurt(e, e.max * 0.04, '#ffe08a', true); }
+        if (kind === 'light' && this.lights === 3) { for (const k in this.run.cds) this.run.cds[k] = Math.max(0, this.run.cds[k] - 8); e.stun = 2.5; this.emit('broke', e.x, e.y, { t: 'Light restored' }); }
+      }
+      return 'crack';
+    }
+    for (const e of this.enemies) if (e.mk && !e.dead && Math.hypot(e.x - x, e.y - y) < e.def.r + rad * 0.5) { this.focus = this.focus === e ? null : e; return 'focus'; }
+    return '';
+  }
+  private seals(e: Enemy) { e.hush = 3.6; this.emit('sing', e.x, e.y); const a0 = Math.atan2(-e.y, -e.x); for (let i = 0; i < 3; i++) { const a = a0 + (i - 1) * 1.3; // on the inner side, so always on screen
+ this.cracks.push({ kind: 'seal', boss: e, x: e.x + Math.cos(a) * 7.5, y: e.y + Math.sin(a) * 7.5, t: 3.6, max: 3.6 }); } }
+  private steal(e: Enemy) { if (!Object.keys(this.run.lo.ult).length) return; this.lights = 0; this.emit('eat', e.x, e.y); const b = Math.atan2(e.y, e.x); for (let i = 0; i < 3; i++) { const a = b + (i - 1) * 1.1; this.cracks.push({ kind: 'light', boss: e, x: Math.cos(a) * 6, y: Math.sin(a) * 6, t: 3, max: 3 }); } }
+  private keystone(e: Enemy) { const a = Math.atan2(-e.y, -e.x) + (this.rnd() - 0.5) * 2; this.emit('key', e.x, e.y); this.cracks.push({ kind: 'key', boss: e, x: e.x + Math.cos(a) * 5, y: e.y + Math.sin(a) * 5, t: 2.4, max: 2.4 }); }
+  private stepCracks(dt: number) {
+    for (let i = this.cracks.length; i--;) {
+      const c = this.cracks[i], e = c.boss; c.t -= dt;
+      if (c.kind === 'light') { const k = Math.min(1, dt / Math.max(dt, c.t)); c.x += (e.x - c.x) * k; c.y += (e.y - c.y) * k; }
+      if (c.t > 0) continue; this.cracks.splice(i, 1);
+      if (c.kind === 'light') { for (const k in this.run.lo.ult) if (!this.on(k)) this.run.cds[k] = Math.max(0, this.run.cds[k] ?? 0) + 2; this.emit('gulp', e.x, e.y); }
+      if (c.kind === 'key') { e.hp = Math.min(e.max, e.hp + e.max * 0.09); this.emit('healring', e.x, e.y); }
+      if (c.kind === 'seal' && !this.cracks.some(k => k.boss === e && k.kind === 'seal')) { const n = e.def.id === 'king' ? 10 : 7; this.emit('summon', e.x, e.y); for (let q = 0; q < n; q++) { const a = q / n * 6.283; this.spawn(ENEMY[q % 3 ? 'splinter' : 'slab'], false, [e.x + Math.cos(a) * 9, e.y + Math.sin(a) * 9]); } }
+    }
+  }
+  private strongest() { if (this.focus && !this.focus.dead) return this.focus; let b: Enemy | null = null; for (const e of this.enemies) if (!e.dead && Math.hypot(e.x, e.y) < this.spawnR && (!b || e.hp > b.hp)) b = e; return b; }
   private chain(x: number, y: number, n: number, dmg: number, reach: number, col = '#7dd3fc', skip = 0) {
     const hit = new Set<number>([skip]), pts = [[x, y]];
     for (let i = 0; i < n; i++) {
@@ -269,17 +304,22 @@ export class Sim {
   // --- Combat ----------------------------------------------------------------
   spawn(d: EnemyDef, elite: boolean, at?: [number, number]) {
     if (this.enemies.length >= MAX_ALIVE && !d.boss) return;
-    const r = this.run, T = TIERS[r.tier], s = this.s, a = this.rnd() * Math.PI * 2, R = this.spawnR;
+    const r = this.run, T = TIERS[r.tier], s = this.s, a = this.rnd() * Math.PI * 2, R = MARKS.has(d.id) ? s.range + 5 : this.spawnR;
     const hp = waveHp(r.eff) * d.hp * T.hp * s.eHp * (d.boss ? s.bHp * Math.min(1, 0.36 + r.wave * 0.0125) : 1) * (elite ? 4 : 1);
-    const x = at ? at[0] : Math.cos(a) * R, y = at ? at[1] : Math.sin(a) * R;
-    this.enemies.push({ id: this.uid++, def: d, x, y, px: x, py: y, hp, max: hp, dmg: waveDmg(r.eff) * d.dmg * T.dmg * s.eDmg * (elite ? 1.5 : 1), spd: d.spd * s.eSpd * (d.boss ? s.bSpd : 1) * (1 + Math.min(0.5, r.eff * 0.002)), atkT: 0.4, hits: 0, slowT: 0, rend: 0, burnT: 0, orbT: 0, flash: 0, tick: this.rnd() * 3, elite, ward: false, boss: !!d.boss, shield: false, dead: false, trapped: false, life: 0, firm: 1, phase: 0, hush: 0, grow: 5, mark: hp, wave: r.wave });
+    // Landmarks come from the left or right, clear of the buttons above and the health bar below.
+    const b = MARKS.has(d.id) ? (a < Math.PI ? 0 : Math.PI) + ((a * 7) % 1 - 0.5) * 0.5 : a;
+    const x = at ? at[0] : Math.cos(b) * R, y = at ? at[1] : Math.sin(b) * R;
+    this.enemies.push({ id: this.uid++, def: d, x, y, px: x, py: y, hp, max: hp, dmg: waveDmg(r.eff) * d.dmg * T.dmg * s.eDmg * (elite ? 1.5 : 1), spd: d.spd * s.eSpd * (d.boss ? s.bSpd : 1) * (1 + Math.min(0.5, r.eff * 0.002)), atkT: 0.4, hits: 0, slowT: 0, rend: 0, burnT: 0, orbT: 0, flash: 0, tick: this.rnd() * 3, elite, ward: false, boss: !!d.boss, shield: false, dead: false, trapped: false, life: 0, firm: 1, phase: 0, stun: 0, mk: MARKS.has(d.id), hush: 0, grow: 5, mark: hp, wave: r.wave });
     if (d.boss) { this.bossAlive = d; this.emit('boss', x, y, { name: d.name }); }
   }
   private hurt(e: Enemy, n: number, col: string, ult = false, crit = 0) {
     const s0 = this.s;
+    if (e.hush > 0) return 0; if (e.stun > 0) n *= 1.5;
     if (e.dead || (e.shield && !ult)) { if (e.shield) this.emit('deflect', e.x, e.y); return 0; }
     n *= 1 + e.rend; if (e.trapped && this.asp('eclipse', 0)) n *= 1.4; if (this.hasRel) { const d = Math.hypot(e.x, e.y); if (d > s0.range * 0.67) n *= 1 + this.rel('far') / 100; if (d < 14) n *= 1 + this.rel('near') / 100; n *= 1 + this.rel('hunt') / 100 * Math.min(30, this.tally); } if (e.slowT > 0 && this.asp('stasis', 0)) n *= 1.3; if (e.boss) n *= 1 + s0.bossD; if (e.hp >= e.max) n *= 1 + s0.first; if (e.burnT > 0) n *= 1.5; if (e.ward) n *= 0.5;
     if (e.def.id === 'monolith') n *= 1 - 0.12 * Math.ceil((e.hp / e.max) * 4);
+    // A landmark always gets to make its move, however hard you hit.
+    if (e.mk && e.def.id !== 'twin') { const g = e.def.id === 'cantor' || e.def.id === 'king' ? [0.66, 0.33, 0][e.phase] : e.phase && !this.cracks.length ? 0 : 0.5; if (g && e.hp - n < g * e.max) n = Math.max(0, e.hp - g * e.max * 0.999); }
     const done = Math.min(n, e.hp); e.hp -= n; e.flash = 1;
     if (crit || (!ult && n > 0)) this.emit('hit', e.x, e.y, { n, crit, col });
     if (e.hp <= 0 || (!e.boss && e.hp < e.max * s0.exec)) this.kill(e, col); return done;
@@ -298,6 +338,9 @@ export class Sim {
     if (d.id === 'cluster') for (let i = 0; i < 4; i++) this.spawn(ENEMY.mote, false, [e.x + this.rnd() * 5 - 2.5, e.y + this.rnd() * 5 - 2.5]);
     if (e.boss) {
       const other = d.id === 'twin' ? this.enemies.find(o => o.def.id === 'twin' && !o.dead && o !== e && o.wave === e.wave) : undefined; if (this.rel('trophy')) for (const k in r.cds) r.cds[k] *= 1 - this.rel('trophy') / 100;
+      if (this.focus === e) this.focus = null; this.cracks = this.cracks.filter(k => k.boss !== e);
+      if (d.id === 'twin' && other && other.hp < other.max * 0.25) { this.emit('together', other.x, other.y); this.kill(other, col); return; }
+      if (e.mk && !other) { this.finale = d.name; this.emit('finale', e.x, e.y, { name: d.name }); }
       if (d.id === 'twin' && other) { other.spd *= 2; other.dmg *= 2; other.hp = Math.min(other.max, other.hp + other.max * 0.25); this.emit('rage', other.x, other.y); }
       if (!other) { this.bossAlive = this.enemies.find(o => o.boss && !o.dead)?.def ?? null; r.bosses.push(e.wave); this.onBoss?.(e.wave); } // a slow kill still counts for the wave it came from
     }
@@ -317,7 +360,7 @@ export class Sim {
     const s = this.s, near: { e: Enemy; d: number }[] = [];
     for (const e of this.enemies) { if (e.dead) continue; const d = Math.hypot(e.x, e.y); if (d <= s.range + e.def.r) near.push({ e, d }); }
     if (!near.length) return false;
-    near.sort((a, b) => a.d - b.d); const n = this.rnd() < s.msC ? s.msT : 1;
+    near.sort((a, b) => (a.e === this.focus ? -1 : b.e === this.focus ? 1 : a.d - b.d)); const n = this.rnd() < s.msC ? s.msT : 1;
     for (let i = 0; i < Math.min(n, near.length); i++) this.shots.push({ x, y, px: x, py: y, t: near[i].e, tx: 0, ty: 0, mul, b: this.rnd() < s.bC ? s.bT : 0, last: 0, kind: 0, dead: false, echo: x !== 0 || y !== 0 });
     this.emit('shoot', x, y, { a: Math.atan2(near[0].e.y - y, near[0].e.x - x) }); return true;
   }
@@ -357,6 +400,7 @@ export class Sim {
     if (s.mineN > 0) { this.mineT -= dt; if (this.mineT <= 0) { this.mineT = 60 / s.mineN; const a = this.rnd() * 6.28, d = this.mineSpot(); if (this.mines.length < 40) this.mines.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, dmg: s.dmg * s.mineD, life: 40, big: false }); } }
     this.stepUlts(dt);
 
+    this.stepCracks(dt);
     // Enemies
     const E = this.enemies, stasis = this.on('stasis'), slow = 1 - this.uv('stasis', 0), stopR = this.wallHp > 0 ? 7.5 : TR;
     const wards: Enemy[] = []; for (const e of E) { e.ward = false; if (!this.on('eclipse')) e.trapped = false; if (e.def.id === 'ward') wards.push(e); }
@@ -372,10 +416,12 @@ export class Sim {
       if (id === 'comet') v *= e.tick % 6 > 4.4 ? 5 : 0.8;
       if (id === 'mirror') { const was = e.shield; e.shield = e.tick % 6 > 4; if (e.shield && !was) this.emit('shield', e.x, e.y); }
       if (e.boss) {
-        const f = e.hp / e.max, king = id === 'king';
-        if (id === 'cantor' || king) { const want = f < 0.34 ? 2 : f < 0.67 ? 1 : 0; if (want > e.phase) { e.phase = want; e.hush = 2.2; this.emit('sing', e.x, e.y); const k = king ? 10 : 7; for (let q = 0; q < k; q++) { const a = q / k * 6.283; this.spawn(ENEMY[q % 3 ? 'splinter' : 'slab'], false, [e.x + Math.cos(a) * 9, e.y + Math.sin(a) * 9]); } } e.hush -= dt; e.shield = e.hush > 0; if (e.shield) v = 0; }
-        if ((id === 'eater' || king) && e.tick > 7) { e.tick = 0; let any = false; for (const k in r.lo.ult) if (!this.on(k)) { r.cds[k] = Math.max(0, r.cds[k] ?? 0) + 5; any = true; } if (any) this.emit('eat', e.x, e.y); }
-        if (id === 'minster' || king) { e.grow -= dt; if (e.grow <= 0) { e.grow = 5; if (e.hp > e.mark - e.max * 0.08 && f < 1) { e.hp = Math.min(e.max, e.hp + e.max * 0.06); this.emit('healring', e.x, e.y); } e.mark = e.hp; } }
+        const f = e.hp / e.max, king = id === 'king', quiet = !this.cracks.length, near = d < s.range;
+        if (e.stun > 0) { e.stun -= dt; v = 0; e.atkT = Math.max(e.atkT, 0.3); }
+        if (id === 'cantor' || king) { const want = f < 0.34 ? 2 : f < 0.67 ? 1 : 0; if (want > e.phase && quiet) { e.phase++; this.seals(e); } e.hush -= dt; e.shield = e.hush > 0; if (e.shield) { v = 0; e.atkT = Math.max(e.atkT, 0.3); } }
+        if ((id === 'eater' || king) && near && quiet && e.stun <= 0 && e.tick > 8) { e.tick = 0; if (id === 'eater') e.phase = 1; if (!king || r.wave % 2 || this.rnd() < 0.5) this.steal(e); else this.keystone(e); }
+        if (id === 'eater' && !Object.keys(r.lo.ult).length) e.phase = 1;
+        if (id === 'minster' && near && quiet && e.stun <= 0) { e.grow -= dt; if (e.grow <= 0) { e.grow = 7; e.phase = 1; this.keystone(e); } }
       }
       const stop = e.def.ranged ? Math.min(e.def.ranged, s.range - 3) : stopR + e.def.r;
       if (d > stop) { const m = Math.min(v * dt, d - stop + 0.01); e.x -= e.x / d * m; e.y -= e.y / d * m; }
@@ -399,7 +445,7 @@ export class Sim {
     for (const b of this.bolts) { b.px = b.x; b.py = b.y; const d = Math.hypot(b.x, b.y), m = 26 * dt; if (d < stopR + m) { b.dead = true; if (this.rnd() < s.refl) { const o = this.strongest(); if (o) { this.hurt(o, b.dmg * 4, '#ff9d9d', true); this.emit('deflect', o.x, o.y); } continue; } this.damageTower(b.dmg, b.x, b.y, null); if (this.dead) return; } else { b.x -= b.x / d * m; b.y -= b.y / d * m; } }
     for (let i = this.mines.length; i--;) { const m = this.mines[i]; m.life -= dt; let hit = m.life <= 0; if (!hit) for (const e of E) if (!e.dead && (e.x - m.x) ** 2 + (e.y - m.y) ** 2 < (e.def.r + 1.5) ** 2) { hit = true; if (this.rnd() * 100 < this.rel('regrow')) { m.life = 40; const a = this.rnd() * 6.28, d = this.mineSpot(); this.mines.push({ ...m, x: Math.cos(a) * d, y: Math.sin(a) * d }); } this.mines.splice(i, 1); this.blast(m.x, m.y, (m.big ? 6 : 4) * (this.fuse('frost') ? 2 : 1), m.dmg * (m.big && this.asp('bloom', 1) ? 2 : 1), '#f5a3ff'); if (m.big && this.asp('bloom', 0)) for (const o of E) if ((o.x - m.x) ** 2 + (o.y - m.y) ** 2 < 64) this.push(o, 8); break; } if (m.life <= 0) this.mines.splice(this.mines.indexOf(m), 1); }
     clean(this.enemies); clean(this.shots); clean(this.bolts);
-    if (!this.queue.length && ((!this.enemies.length && this.waveT > 1) || this.waveT > 24)) this.endWave();
+    if (!this.queue.length && ((!this.enemies.length && this.waveT > 1) || this.waveT > (this.enemies.some(e => e.mk) ? 80 : 24))) this.endWave();
   }
   /** Autopilot weighs overcharge against ordinary upgrades. */
   private plan() {

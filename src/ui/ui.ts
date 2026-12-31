@@ -16,13 +16,14 @@ export class UI {
     <section id="stage"><canvas id="cv" aria-label="The arena"></canvas>
       <div id="hud"><div class="money"><b id="cash"></b><span id="coins"></span><span id="cores"></span></div>
         <div class="ctl"><button data-a="slower" aria-label="Slower">−</button><button data-a="pause" id="pause" aria-label="Pause"></button><button data-a="faster" aria-label="Faster">+</button></div></div>
-      <div id="title"><h1>FACET</h1><p id="sub"></p></div><div id="ults"></div><div id="toast" role="status"></div>
+      <div id="title"><h1>FACET</h1><p id="sub"></p></div><div id="ults"></div><div id="boss" hidden></div><div id="toast" role="status"></div>
       <div id="bar"><div class="hp"><i id="hpf"></i><span id="hpt"></span></div><div class="wv"><b id="wv"></b><span id="wi"></span><i id="wf"></i></div></div></section>
     <section id="panel"><div id="body"></div><nav>${([['tower', 'Tower'], ['shop', 'Workshop'], ['ult', 'Ultimates'], ['cards', 'Cards'], ['labs', 'Labs'], ['more', 'More']] as const).map(([k, n]) => `<button data-p="${k}">${ICON[k]}<span>${n}</span><em></em></button>`).join('')}</nav></section>
     <div id="modal" hidden></div>`;
     g.toast = (t, k = '') => { this.toasts.push([t, k]); if (k === 'core' || k === 'unlock') this.snd.play('perk'); this.nextToast(); };
     const app = $('#app');
     app.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b) return; if (this.hold > 1) { this.hold = 0; return; } this.hold = 0; this.act(b); });
+    $('#cv').addEventListener('pointerdown', e => { const w = this.r.toWorld((e as PointerEvent).clientX, (e as PointerEvent).clientY), hit = g.tap(w.x, w.y, w.rad); if (hit) this.buzz(hit === 'crack' ? 18 : 8); if (hit === 'focus') this.snd.play('buy'); });
     // Hold to keep buying. Moving a finger to scroll cancels it.
     let timer = 0, sx = 0, sy = 0; const stop = () => { clearTimeout(timer); clearInterval(timer); timer = 0; };
     app.addEventListener('pointerdown', e => { snd.unlock(); this.hold = 0; const b = (e.target as HTMLElement).closest('[data-up],[data-ws],[data-star],[data-over],[data-ut]') as HTMLButtonElement | null; stop(); if (!b) return; sx = e.clientX; sy = e.clientY; timer = window.setTimeout(() => { timer = window.setInterval(() => { this.hold = 2; if (!this.act(b)) stop(); }, 90); }, 380); });
@@ -30,7 +31,7 @@ export class UI {
     app.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('textarea')) e.preventDefault(); });
     addEventListener('keydown', e => { if ((e.target as HTMLElement).tagName === 'TEXTAREA') return; if (e.key === ' ' && (e.target as HTMLElement).tagName !== 'BUTTON' && g.mode === 'run') { e.preventDefault(); g.paused = !g.paused; } });
   }
-  private nextToast() { if (this.toasting || !this.toasts.length) return; this.toasting = true; const [t, k] = this.toasts.shift()!, el = $('#toast'); el.textContent = t; el.className = 'on ' + k; setTimeout(() => { el.className = ''; setTimeout(() => { this.toasting = false; this.nextToast(); }, 260); }, 1700 + t.length * 22); }
+  private nextToast(waited = 0) { if (this.toasting || !this.toasts.length) return; if (this.r.announcing && this.g.mode === 'run' && waited < 14) { this.toasting = true; setTimeout(() => { this.toasting = false; this.nextToast(waited + 1); }, 250); return; } this.toasting = true; const [t, k] = this.toasts.shift()!, el = $('#toast'); el.textContent = t; el.className = 'on ' + k; setTimeout(() => { el.className = ''; setTimeout(() => { this.toasting = false; this.nextToast(); }, 260); }, 1700 + t.length * 22); }
   private buzz(n = 8) { if (this.g.save.settings.haptics) navigator.vibrate?.(n); }
 
   /** One place for every button. Returns whether anything happened. */
@@ -41,6 +42,7 @@ export class UI {
     else if (d.up) { buy = true; ok = false; const n = this.amount || 999; for (let i = 0; i < n && g.sim?.buy(d.up); i++) ok = true; }
     else if (d.ws) { buy = true; const n = this.amount || 9999; ok = ((s.ws[d.ws] ?? 0) >= UPG[d.ws].max ? g.buyMastery(d.ws, n) : g.buyWs(d.ws, n)) > 0; }
     else if (d.star) { buy = true; ok = g.buyStar(d.star, this.amount || 9999) > 0; }
+    else if (d.a === 'later') { this.later = true; }
     else if (d.rtake) { ok = g.takeRelic(d.rtake); this.snd.play('fusion'); this.sig = ''; }
     else if (d.rtr) { buy = true; if (this.armed === d.rtr) { this.armed = ''; ok = g.startTrade(d.rtr); if (ok) $('#body').scrollTop = 0; } else { this.armed = d.rtr; setTimeout(() => { this.armed = ''; this.sig = ''; }, 3500); } this.sig = ''; }
     else if (d.rto !== undefined) { ok = g.endTrade(d.rto || null); if (ok && d.rto) this.snd.play('fusion'); this.sig = ''; }
@@ -64,7 +66,7 @@ export class UI {
     else if (d.w) { const t = d.w as Tab; s.auto[t] = Math.max(0, Math.min(9, s.auto[t] + Number(d.n))); g.persist(); this.sig = ''; }
     else if (d.set) { const k = d.set as keyof Save['settings']; s.settings[k] = !s.settings[k]; this.applySettings(); g.persist(); this.sig = ''; }
     else switch (d.a) {
-      case 'start': case 'quick': this.scroll = {}; g.start(d.a === 'quick'); if (d.a === 'quick' && !s.auto.on) { g.paused = true; g.toast('Spend your cash, then press play'); } this.r.reset(); this.go('tower'); break;
+      case 'start': case 'quick': this.scroll = {}; this.later = false; g.start(d.a === 'quick'); if (d.a === 'quick' && !s.auto.on) { g.paused = true; g.toast('Spend your cash, then press play'); } this.r.reset(); this.go('tower'); break;
       case 'trial': this.scroll = {}; g.startTrial(); this.r.reset(); this.go('tower'); this.r.announce('The trial', 'Today', '#ffe08a'); break;
       case 'pause': if (g.mode === 'run') g.paused = !g.paused; break;
       case 'slower': s.speed = Math.max(1, s.speed - .5); break;
@@ -94,7 +96,13 @@ export class UI {
   }
   applySettings() { const s = this.g.save.settings; this.snd.on = s.sound; if (s.sound) this.snd.unlock(); else this.snd.suspend(); const was = this.r.o.battery; this.r.o = { motion: s.motion, numbers: s.numbers, battery: s.battery }; if (was !== s.battery) this.r.resize(); document.documentElement.classList.toggle('still', !s.motion); }
   private key() { return this.page + (this.page === 'tower' || this.page === 'shop' ? this.tab : '') + this.g.mode; }
-  private lastKey = '';
+  private lastKey = ''; private later = false;
+  /** The bar across the top of the arena during a landmark fight. */
+  private bossBar() {
+    const sim = this.g.sim, el = $('#boss'), l = this.g.mode === 'run' && sim ? sim.enemies.filter(e => e.mk && !e.dead) : []; el.hidden = !l.length; if (!l.length || !sim) return;
+    const id = l[0].def.id, k = sim.cracks[0]?.kind, tip = k === 'seal' ? 'Tap the three seals' : k === 'light' ? 'Tap the lights before it eats them' : k === 'key' ? 'Tap the keystone' : l.some(e => e.stun > 0) ? 'Stunned. It takes half as much again' : id === 'twin' ? (l.length > 1 ? 'Tap one to focus it. Finish them together' : 'Enraged') : sim.focus ? 'Focused' : 'Tap it to focus your shots';
+    this.html('#boss', `<b>${l[0].def.name}</b>${l.map(e => `<i class="${e === sim.focus ? 'fo' : ''}"><u style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%"></u></i>`).join('')}<span class="${k ? 'go' : ''}">${tip}</span>`);
+  }
   go(p: Page) { if (this.lastKey) this.scroll[this.lastKey] = this.lastKey.endsWith(this.g.mode) ? $('#body').scrollTop : 0; this.page = p; this.sig = ''; this.update(); }
 
   // --- Pages (built once per change, then only their numbers are refreshed) -----
@@ -155,7 +163,7 @@ export class UI {
       <h2>Settings</h2><div class="sets">${sw('sound', 'Sound', set.sound)}${'vibrate' in navigator ? sw('haptics', 'Vibration', set.haptics) : ''}${sw('numbers', 'Damage numbers', set.numbers)}${sw('motion', 'Screen shake and motion', set.motion)}${sw('battery', 'Battery saver', set.battery)}</div>
       <h2>Records</h2><dl><dt>Runs</dt><dd>${s.stats.runs}</dd><dt>Enemies shattered</dt><dd>${big(s.stats.kills)}</dd><dt>Time in the dark</dt><dd>${dur(s.stats.time)}</dd><dt>Coins earned while away</dt><dd>${big(s.stats.away)}</dd></dl>
       <h2>Enemies</h2><dl class="foe">${ENEMIES.map(e => `<dt>${e.name}</dt><dd>${e.desc}</dd>`).join('')}</dl>
-      <h2>Your save</h2><p class="hint">Progress lives in this browser only. Keep a copy of the code somewhere safe.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Save code" placeholder="Copy your code, or paste one here to load it"></textarea><div class="row"><button data-a="copy" class="mini">Copy save</button><button data-a="load" class="mini">Load code</button><button data-a="wipe" class="mini bad">${this.armed === 'wipe' ? 'Tap again to erase' : 'Erase all'}</button></div><p class="hint">FACET v0.06.1</p>`;
+      <h2>Your save</h2><p class="hint">Progress lives in this browser only. Keep a copy of the code somewhere safe.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Save code" placeholder="Copy your code, or paste one here to load it"></textarea><div class="row"><button data-a="copy" class="mini">Copy save</button><button data-a="load" class="mini">Load code</button><button data-a="wipe" class="mini bad">${this.armed === 'wipe' ? 'Tap again to erase' : 'Erase all'}</button></div><p class="hint">FACET v0.07</p>`;
     }
     const b = $('#body'), k = this.key(), at = k === this.lastKey ? b.scrollTop : this.scroll[k] ?? 0; // redrawing the same page keeps your place
     this.lastKey = k; b.innerHTML = h; b.scrollTop = at;
@@ -174,11 +182,13 @@ export class UI {
     return `<div class="head" style="margin-top:20px"><h2 style="margin:0">The road</h2><button data-go="road" class="mini">All goals</button></div>${w ? `<button data-a="claim" class="cta alt">Claim ${w} cores</button>` : ''}${nx.map(x => `<div class="goal"><p>Tier ${x.t + 1}, wave ${ROAD[x.i]}</p>${price('core', roadCores(x.i, x.t))}<div class="pb"><i style="width:${s.best[x.t] / ROAD[x.i] * 100}%"></i></div></div>`).join('')}`;
   }
   private modal() {
+    this.bossBar(); const c = $('.ctl').getBoundingClientRect(); this.r.top = c.height ? c.bottom : 0;
     const g = this.g, m = $('#modal'), r = g.sim?.run; let sig = '', h = '';
     if (g.mode === 'run' && r?.choices.length && !g.save.auto.perks) { sig = 'p' + r.nextPerk + r.choices.join(); h = `<div class="box"><h2>Choose a perk</h2><p class="hint">It lasts until this run ends.</p>${r.choices.map(c => `<button data-perk="${c}" class="perk ${PERK[c].trade ? 'trade' : ''}"><b>${PERK[c].name}${PERK[c].max > 1 ? ` <small>${r.perks[c] ?? 0}/${PERK[c].max}</small>` : PERK[c].trade ? ' <small>Trade-off</small>' : ''}</b>${PERK[c].desc}</button>`).join('')}${r.wave >= r.nextPerk + 8 ? '<button data-a="rest" class="ghost">Several are waiting. Choose them all for me</button>' : ''}</div>`; }
     else if (g.mode === 'away') { sig = 'a'; h = `<div class="box mid"><h2>Catching up</h2><p class="hint">Your crystal has reached wave <b id="aw"></b>.</p><div class="pb"><i id="ap"></i></div></div>`; }
     else if (g.mode === 'return' && g.awayRes) { const a = g.awayRes; sig = 'r'; h = `<div class="box mid"><p class="hint">You were away for ${dur(a.seconds)}</p><h2 class="huge">+${big(a.coins)} coins</h2><p>${a.to > a.from ? `Your run climbed from wave ${a.from} to wave ${a.to}.` : `Your run stayed on wave ${a.to}.`} ${a.held ? `It could not get past that, so it held the line${a.heldSecs > 60 ? ' for ' + dur(a.heldSecs) : ''}.` : 'It is still going.'}</p><button data-a="stand" class="cta">${a.held ? 'Watch the last stand' : 'Carry on'}</button></div>`; }
     else if (g.mode === 'dead' && g.death?.trial) { const d = g.death, t = g.death.trial; sig = 't' + g.save.stats.runs; h = `<div class="box mid"><p class="hint">The trial ended on</p><h2 class="huge">Wave ${d.wave}</h2><div class="tg">${t.goals.map((w, i) => `<span class="${i < t.got ? 'f' : ''}"><b>Wave ${w}</b><small>${i < t.got ? 'Done' : 'Missed'}</small></span>`).join('')}</div><dl><dt>Coins banked</dt><dd>${big(d.coins)}</dd></dl><button data-a="trial" class="cta">Try again</button><div class="row"><button data-a="spend" class="mini">Spend coins</button><button data-a="home" class="mini">Home</button></div></div>`; }
+    else if (g.mode === 'dead' && g.death && g.save.picks.length && !this.later) { const p = g.save.picks[0], s = g.save; sig = 'rw' + p.join() + (s.coins >= g.shufflePrice); h = `<div class="box mid gift"><p class="hint">The landmark left something behind</p><h2>Choose a relic</h2>${p.map(id => { const k = s.rel[id] ?? 0; return `<button data-rtake="${id}" class="perk"><b>${RELIC[id].name} <small>${k ? `Rank ${k} to ${k + 1}` : RELIC[id].kind}</small></b>${RELIC[id].desc(RELIC[id].n(k + 1))}</button>`; }).join('')}<button data-a="shuffle" class="mini shuf" ${s.coins < g.shufflePrice ? 'disabled' : ''}>Shuffle all three ${price('coin', big(g.shufflePrice))}</button><button data-a="later" class="lnk">Decide later</button></div>`; }
     else if (g.mode === 'dead' && g.death) { const d = g.death; sig = 'd' + g.save.stats.runs; h = `<div class="box mid"><p class="hint">${d.lastStand ? 'The last stand ended on' : 'The light went out on'}</p><h2 class="huge">Wave ${d.wave}</h2><p>${d.best ? (d.prev ? `A new best, up from ${d.prev}.` : 'Your first mark on the dark.') : `Your best is ${g.save.best[d.tier]}.`}</p><dl><dt>Coins banked</dt><dd>${big(d.coins)}</dd><dt>Shattered</dt><dd>${d.kills}</dd><dt>Survived</dt><dd>${dur(d.time)}</dd></dl>${g.save.picks.length ? '<button data-a="relic" class="cta alt">Choose your relic</button>' : ''}<button data-a="spend" class="cta" ${g.save.picks.length ? 'style="margin-top:8px"' : ''}>Spend coins</button><div class="row"><button data-a="start" class="mini">Run again</button>${g.quickWave() ? `<button data-a="quick" class="mini">Quick start at ${g.quickWave()}</button>` : ''}<button data-a="home" class="mini">Home</button></div></div>`; }
     if (sig !== this.modalSig) { this.modalSig = sig; m.hidden = !sig; m.innerHTML = h; if (sig) (m.querySelector('.cta') as HTMLElement | null)?.focus({ preventScroll: true }); }
     if (g.mode === 'away' && g.away) { $('#aw').textContent = String(g.away.wave); $('#ap').style.width = g.away.progress * 100 + '%'; }

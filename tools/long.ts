@@ -2,7 +2,7 @@
 import { Game } from '../src/game'; import { freshSave } from '../src/save'; import { CARDS } from '../src/data/cards'; import { LABS } from '../src/data/labs'; import { ULTS, ASPECT_ONE } from '../src/data/ultimates'; import { STARS } from '../src/data/stars'; import { big } from '../src/fmt';
 export function months(days: number, log = true, live = 4, useRecut = true) {
   let t = 1e12; const m: Record<string, string> = {}, st = { getItem: (k: string) => m[k] ?? null, setItem: () => {} }; const g = new Game(freshSave(), st, () => t), s = () => g.save, out: { day: number; best: number[]; total: number }[] = [];
-  s().seed = 77; s().auto = { on: true, atk: 5, def: 5, utl: 3, perks: true, ult: 'sync' }; let lastCut = 0;
+  s().seed = +(process.env.SEED ?? 77); s().auto = { on: true, atk: 5, def: 5, utl: 3, perks: true, ult: 'sync' }; let lastCut = 0;
   const shop = (cut = false) => {
     while (s().picks.length) g.takeRelic(s().picks[0].find(k => ['cannon', 'tenth', 'far', 'hunt', 'prism', 'near', 'bond', 'again', 'phoenix'].includes(k)) ?? s().picks[0][0]); for (const k of Object.keys(s().rel)) if (!g.relics.includes(k)) g.equipRelic(k);
     g.tickLabs(); g.claimRoad(); let go = true;

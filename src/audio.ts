@@ -18,6 +18,7 @@ export class Sound {
       case 'boss': [98, 147].forEach((f, i) => this.tone(f, .9, .6, 'sawtooth', f * .7, i * .18)); break;
       case 'bossdie': [1568, 1175, 880, 587].forEach((f, i) => this.tone(f, .6, .3, 'sine', f * .97, i * .05)); this.tone(110, .5, .6, 'triangle', 40); break;
       case 'dead': [880, 698, 523, 349, 233].forEach((f, i) => this.tone(f, .9, .32, 'sine', f * .94, i * .11)); break;
+      case 'crack': this.tone(1760, .16, .34, 'triangle', 2637); this.tone(3520, .1, .12); break;
       case 'perk': [784, 988, 1175].forEach((f, i) => this.tone(f, .3, .2, 'sine', f, i * .07)); break;
     }
   }
